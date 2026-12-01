@@ -1,3 +1,4 @@
+import 'off_lookup.dart';
 import 'manual_nutrient_catalog.dart';
 import 'portion_input.dart';
 import 'packaged_drink.dart';
@@ -190,6 +191,25 @@ class Tier1Meal {
         served: drink.total,
         source: 'manual',
         metadata: {...metadata, 'packagedDrink': drink.toJson()});
+  }
+
+  Tier1Meal withBarcodeLabel(BarcodeProduct product, BarcodeQuantity quantity) {
+    if (photoPath != null || analysis != null) {
+      throw StateError('Barcode labels require a local food meal');
+    }
+    final total = product.scale(quantity);
+    return _copy(
+        name: revision == 0 ? product.name : name,
+        served: total,
+        source: 'manual',
+        resetConsumption: true,
+        metadata: {
+          ...metadata,
+          'barcodeLabel': {
+            'product': product.toJson(),
+            'quantity': quantity.toJson()
+          }
+        });
   }
 
   Tier1Meal withRevision(int value) => _copy(revision: value);
@@ -473,7 +493,9 @@ class Tier1Meal {
         source: 'manual_correction',
         metadata: sameNutrition
             ? metadata
-            : (Map<String, dynamic>.from(metadata)..remove('packagedDrink')),
+            : (Map<String, dynamic>.from(metadata)
+              ..remove('packagedDrink')
+              ..remove('barcodeLabel')),
         resetConsumption: !sameNutrition,
         analysisPending: false,
         portionOverrides: sameNutrition ? portionOverrides : const {},
@@ -677,6 +699,21 @@ class Tier1Meal {
           !_sameNutrients(result.served, drink.total, approximate: true)) {
         throw const FormatException(
             'Invalid packaged drink totals; data retained');
+      }
+    }
+    if (result.metadata.containsKey('barcodeLabel')) {
+      try {
+        final label = result.metadata['barcodeLabel'] as Map;
+        final product = BarcodeProduct.fromJson(label['product']);
+        final quantity = BarcodeQuantity.fromJson(label['quantity']);
+        if (result.photoPath != null ||
+            result.analysis != null ||
+            !_sameNutrients(result.served, product.scale(quantity),
+                approximate: true)) {
+          throw const FormatException();
+        }
+      } catch (_) {
+        throw const FormatException('Invalid barcode label; data retained');
       }
     }
     return result;

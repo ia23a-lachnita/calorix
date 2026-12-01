@@ -1,3 +1,4 @@
+import 'barcode_entry.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -128,6 +129,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
   int _tab = 2;
   bool _busy = false;
   bool _openingMeal = false;
+  bool _barcodeOpen = false;
   bool _initializing = true;
   bool _startupPermissionChecked = false;
   Future<bool>? _cameraPermission;
@@ -218,7 +220,8 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
         !_isForeground ||
         _workflow == null ||
         _error != null ||
-        _cameraPermission != null) {
+        _cameraPermission != null ||
+        _barcodeOpen) {
       return;
     }
     try {
@@ -856,6 +859,32 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
             onContinue: () => Navigator.of(routeContext).pop())));
   }
 
+  Future<void> _openBarcode() async {
+    if (_barcodeOpen || _store == null || _error != null) return;
+    _barcodeOpen = true;
+    try {
+      if (_camera is CameraLifecycleService) {
+        await (_camera as CameraLifecycleService).pause();
+      }
+      if (!mounted) return;
+      final saved = await Navigator.of(context).push<Object>(MaterialPageRoute(
+          builder: (_) => BarcodeEntry(store: _store!, now: widget.clock.now)));
+      if (saved == 'manual' && mounted) {
+        await _open(Tier1Meal(id: const Uuid().v4(), capturedAt: widget.clock.now(), name: 'New meal'));
+      }
+      if (!mounted) return;
+      if (saved == true) {
+        await _refresh();
+        if (mounted) _selectTab(0, immediate: true);
+      }
+    } finally {
+      _barcodeOpen = false;
+      if (mounted && _isForeground && _tab == 2 && ModalRoute.isCurrentOf(context) == true) {
+        await _prepareCamera();
+      }
+    }
+  }
+
   Widget _header(int tab) => AppBar(
           backgroundColor: tab == 2
               ? Theme.of(context).colorScheme.surface.withValues(alpha: .77)
@@ -864,6 +893,10 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
               ? PilotFlashControl(camera: _camera)
               : const Text(AppConstants.appDisplayName),
           actions: [
+            if (tab == 2) IconButton(
+                tooltip: 'Scan or enter barcode',
+                onPressed: _store == null || _error != null || _busy ? null : _openBarcode,
+                icon: const Icon(Icons.qr_code_scanner)),
             IconButton(
                 tooltip: 'Profile',
                 icon: const Icon(Icons.person_outline),
@@ -1555,6 +1588,20 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
       _joinedAnalysis = null;
       _message = outcome.message;
     });
+  }
+
+  Future<void> _editBarcodeServing() async {
+    final saved = await Navigator.of(context).push<bool>(MaterialPageRoute(
+        builder: (_) => BarcodeEntry(store: widget.store, now: widget.clock.now, meal: _meal)));
+    if (!mounted || saved != true) return;
+    try {
+      final latest = (await widget.store.load()).where((m) => m.id == _meal.id).firstOrNull;
+      if (!mounted) return;
+      if (latest == null) { Navigator.pop(context); return; }
+      setState(() { _meal = latest; _fill(); _dirty = false; });
+    } catch (_) {
+      if (mounted) setState(() => _message = 'Could not refresh. Reopen the meal to check saved values.');
+    }
   }
 
   Future<void> _save() async {
@@ -2784,6 +2831,10 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                                           child:
                                               _summary(context, served, status),
                             ),
+                            if (_meal.metadata['barcodeLabel'] != null)
+                              TextButton(
+                                  onPressed: _busy || _dirty ? null : _editBarcodeServing,
+                                  child: const Text('Edit serving')),
                             if (_meal.packagedDrink != null) ...[
                               Text(
                                 'Serving: ${_displayNutrient(_meal.packagedDrink!.volumeMl)} mL · '
