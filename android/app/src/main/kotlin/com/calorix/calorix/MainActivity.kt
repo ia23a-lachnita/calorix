@@ -14,6 +14,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
 
     private var mealExport: MealExportHandler? = null
+    private var barcodeScanner: BarcodeScannerHandler? = null
 
     private val channelName = "com.calorix.calorix/system_ui"
     private var insetsController: WindowInsetsControllerCompat? = null
@@ -22,6 +23,8 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         mealExport?.close()
         mealExport = MealExportHandler(this, flutterEngine.dartExecutor.binaryMessenger)
+        barcodeScanner?.close()
+        barcodeScanner = BarcodeScannerHandler(this, flutterEngine.dartExecutor.binaryMessenger)
 
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
@@ -43,12 +46,16 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        barcodeScanner?.close()
+        barcodeScanner = null
         mealExport?.close()
         mealExport = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
     override fun onDestroy() {
+        barcodeScanner?.close()
+        barcodeScanner = null
         mealExport?.close()
         mealExport = null
         super.onDestroy()
