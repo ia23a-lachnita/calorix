@@ -41,10 +41,24 @@ final sample = BarcodeProduct(
     servingQuantity: const BarcodeQuantity(amount: 75, unit: BarcodeUnit.g));
 
 class _Lookup extends OffLookup {
+  _Lookup([this.product]);
+  final BarcodeProduct? product;
   @override
   Future<OffLookupResult> lookup(Gtin gtin) async =>
-      OffLookupResult(OffLookupStatus.found, sample);
+      OffLookupResult(OffLookupStatus.found, product ?? sample);
 }
+
+// Open Food Facts' own record for these rice cakes: a 23.5 g pack, a 2.35 g
+// "serving", and the barcode inside the name.
+final riceCakes = BarcodeProduct(
+    name: 'Alnatura Reiswaffeln 4104420188174 Bio',
+    gtin: Gtin.parse('4104420188174'),
+    basis: BarcodeNutritionBasis(
+        quantity: const BarcodeQuantity(amount: 100, unit: BarcodeUnit.g),
+        nutrients: Tier1Nutrients(kcal: 372),
+        labelSource: 'manufacturer'),
+    productQuantity: const BarcodeQuantity(amount: 23.5, unit: BarcodeUnit.g),
+    servingQuantity: const BarcodeQuantity(amount: 2.35, unit: BarcodeUnit.g));
 
 void main() {
   test('barcode label survives JSON and manual total correction invalidates it',
@@ -115,6 +129,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.records.single.served!.kcal, 400);
     expect(store.records.single.revision, 2);
+  });
+  testWidgets('a small pack is prefilled whole and its name drops the code',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+        home: BarcodeEntry(
+            store: _Store(),
+            now: () => DateTime(2026),
+            lookup: _Lookup(riceCakes))));
+    await tester.enterText(
+        find.widgetWithText(TextField, 'Barcode number'), '4104420188174');
+    await tester.tap(find.text('Find product'));
+    await tester.pumpAndSettle();
+    expect(find.text('Alnatura Reiswaffeln Bio'), findsOneWidget);
+    final field =
+        tester.widget<TextField>(find.byKey(const ValueKey('barcode-serving')));
+    expect(field.controller!.text, '23.5');
   });
   testWidgets('Scan offers barcode entry', (tester) async {
     tester.view.physicalSize = const Size(360, 800);

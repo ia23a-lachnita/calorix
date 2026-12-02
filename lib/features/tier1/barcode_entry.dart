@@ -125,11 +125,18 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
       busy = false;
       product = result.product;
       if (product != null) {
+        // A small pack is usually eaten whole; otherwise the label's
+        // serving, when it is a real portion (Open Food Facts lists a 2.35 g
+        // "serving" for a 23.5 g pack of rice cakes).
+        final unit = product!.basis.quantity.unit;
+        final pack = product!.productQuantity;
         final serving = product!.servingQuantity;
-        amount.text =
-            serving != null && serving.unit == product!.basis.quantity.unit
-                ? fmt(serving.amount)
-                : '';
+        final amountGuess = pack != null && pack.unit == unit && pack.amount <= 150
+            ? pack.amount
+            : serving != null && serving.unit == unit && serving.amount >= 5
+                ? serving.amount
+                : null;
+        amount.text = amountGuess == null ? '' : fmt(amountGuess);
       } else {
         message = switch (result.status) {
           OffLookupStatus.notFound =>
@@ -240,12 +247,17 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
         ),
         if (p != null && basis != null) ...[
           const SizedBox(height: 24),
-          Text(p.name, style: Theme.of(context).textTheme.headlineSmall),
+          // Open Food Facts names often carry the barcode itself: not shown.
+          Text(p.name.replaceAll(RegExp(r'\s*\b\d{8,14}\b\s*'), ' ').trim(),
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleLarge),
           Text('Open Food Facts · ${p.gtin.digits}'),
           const SizedBox(height: 12),
           Text(
               'Label per ${fmt(basis.quantity.amount)} ${unit(basis.quantity.unit)}'),
           Text(nutrition(basis.nutrients)),
+          const SizedBox(height: 16),
           TextField(
               key: const ValueKey('barcode-serving'),
               controller: amount,
