@@ -194,12 +194,13 @@ class Tier1Meal {
   }
 
   Tier1Meal withBarcodeLabel(BarcodeProduct product, BarcodeQuantity quantity) {
-    if (photoPath != null || analysis != null) {
-      throw StateError('Barcode labels require a local food meal');
+    // A photo may carry a label read off its barcode; an AI estimate may not.
+    if (analysis != null) {
+      throw StateError('Barcode labels require a meal without an estimate');
     }
     final total = product.scale(quantity);
     return _copy(
-        name: revision == 0 ? product.name : name,
+        name: revision == 0 || name == 'New meal' ? product.displayName : name,
         served: total,
         source: 'manual',
         resetConsumption: true,

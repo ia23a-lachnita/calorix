@@ -105,5 +105,7 @@ flutter {
 dependencies {
     // Google Play services code scanner: local processing, module downloaded on first use.
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    // Reads a barcode off a meal photo already on the phone (Play services model).
+    implementation("com.google.android.gms:play-services-mlkit-barcode-scanning:18.3.1")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

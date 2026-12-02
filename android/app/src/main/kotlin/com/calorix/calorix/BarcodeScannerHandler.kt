@@ -1,9 +1,14 @@
 package com.calorix.calorix
 
 import android.app.Activity
+import android.net.Uri
+import java.io.File
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.mlkit.common.MlKitException
+import com.google.mlkit.vision.barcode.BarcodeScannerOptions
+import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
@@ -17,7 +22,9 @@ class BarcodeScannerHandler(private val activity: Activity, messenger: BinaryMes
 
     init {
         channel.setMethodCallHandler { call, result ->
-            if (call.method != "scan") {
+            if (call.method == "readPhoto") {
+                readPhoto(call.argument<String>("path"), result)
+            } else if (call.method != "scan") {
                 result.notImplemented()
             } else if (pending != null) {
                 result.error("scanner_busy", "A barcode scan is already open.", null)
@@ -30,14 +37,7 @@ class BarcodeScannerHandler(private val activity: Activity, messenger: BinaryMes
                         .build()
                     GmsBarcodeScanning.getClient(activity, options).startScan()
                         .addOnSuccessListener { barcode ->
-                            val format = when (barcode.format) {
-                                Barcode.FORMAT_EAN_13 -> "ean13"
-                                Barcode.FORMAT_EAN_8 -> "ean8"
-                                Barcode.FORMAT_UPC_A -> "upca"
-                                Barcode.FORMAT_UPC_E -> "upce"
-                                Barcode.FORMAT_ITF -> "itf"
-                                else -> null
-                            }
+                            val format = formatName(barcode.format)
                             val value = barcode.rawValue
                             if (format == null || value == null) {
                                 finishError("invalid_barcode", "Could not read a retail barcode.")
@@ -58,6 +58,40 @@ class BarcodeScannerHandler(private val activity: Activity, messenger: BinaryMes
                     finishError("scanner_unavailable", "Barcode scanner unavailable. Enter the code instead.")
                 }
             }
+        }
+    }
+
+    private fun formatName(format: Int): String? = when (format) {
+        Barcode.FORMAT_EAN_13 -> "ean13"
+        Barcode.FORMAT_EAN_8 -> "ean8"
+        Barcode.FORMAT_UPC_A -> "upca"
+        Barcode.FORMAT_UPC_E -> "upce"
+        Barcode.FORMAT_ITF -> "itf"
+        else -> null
+    }
+
+    /** The first retail barcode in a photo on the phone, or null; the photo stays on the phone. */
+    private fun readPhoto(path: String?, result: MethodChannel.Result) {
+        val file = path?.let { File(it) }
+        if (file == null || !file.isFile) {
+            result.success(null)
+            return
+        }
+        try {
+            val options = BarcodeScannerOptions.Builder()
+                .setBarcodeFormats(Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8,
+                    Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E, Barcode.FORMAT_ITF)
+                .build()
+            val scanner = BarcodeScanning.getClient(options)
+            scanner.process(InputImage.fromFilePath(activity, Uri.fromFile(file)))
+                .addOnSuccessListener { codes ->
+                    val code = codes.firstOrNull { formatName(it.format) != null && it.rawValue != null }
+                    result.success(code?.let { mapOf("value" to it.rawValue, "format" to formatName(it.format)) })
+                }
+                .addOnFailureListener { result.success(null) }
+                .addOnCompleteListener { scanner.close() }
+        } catch (_: Exception) {
+            result.success(null)
         }
     }
 

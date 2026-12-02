@@ -1,4 +1,5 @@
 import 'barcode_entry.dart';
+import 'barcode_scanner.dart' show photoBarcodeReader;
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -1271,6 +1272,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
     _meter.setForeground(_foreground);
     _captureHeroActive = widget.captureFlight != null;
     _trace('editor_opened');
+    _readPhotoBarcode();
     if (_meal.hasPendingPreparationQuestion) _trace('preparation_available');
     final activeAnalysis =
         MealAnalysisOperations.active(widget.store, _meal.id);
@@ -1590,10 +1592,55 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
     });
   }
 
+  /// A barcode found in the photo, read on the phone (owner, 2026-12-02:
+  /// the photo should decide, or better enrich, when a label is there).
+  String? _photoCode;
+
+  Future<void> _readPhotoBarcode() async {
+    final path = _meal.photoPath;
+    if (path == null ||
+        _meal.served != null ||
+        _meal.analysis != null ||
+        _meal.metadata['barcodeLabel'] != null) {
+      return;
+    }
+    final code = await photoBarcodeReader(path);
+    if (mounted && code != null && _meal.served == null) {
+      setState(() => _photoCode = code);
+    }
+  }
+
+  Widget _photoBarcodeOffer() => Card(
+      key: const ValueKey('photo-barcode'),
+      margin: EdgeInsets.zero,
+      child: ListTile(
+          leading: const Icon(Icons.qr_code_2),
+          title: const Text('Barcode in this photo'),
+          subtitle: Text(_photoCode!),
+          trailing: FilledButton.tonal(
+              onPressed: _busy || _dirty ? null : _usePhotoBarcode,
+              child: const Text('Use its label'))));
+
+  Future<void> _usePhotoBarcode() async {
+    final saved = await Navigator.of(context).push<bool>(MaterialPageRoute(
+        builder: (_) => BarcodeEntry(
+            store: widget.store,
+            now: widget.clock.now,
+            meal: _meal,
+            initialCode: _photoCode)));
+    if (!mounted || saved != true) return;
+    _photoCode = null;
+    await _reloadAfterLabel();
+  }
+
   Future<void> _editBarcodeServing() async {
     final saved = await Navigator.of(context).push<bool>(MaterialPageRoute(
         builder: (_) => BarcodeEntry(store: widget.store, now: widget.clock.now, meal: _meal)));
     if (!mounted || saved != true) return;
+    await _reloadAfterLabel();
+  }
+
+  Future<void> _reloadAfterLabel() async {
     try {
       final latest = (await widget.store.load()).where((m) => m.id == _meal.id).firstOrNull;
       if (!mounted) return;
@@ -2819,6 +2866,10 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                           _messageBanner(),
                                       if (_meal.photoPath != null &&
                                           served == null) ...[
+                            if (_photoCode != null) ...[
+                              _photoBarcodeOffer(),
+                              const SizedBox(height: 12),
+                            ],
                             _estimateButton(hasEstimate: false),
                             const SizedBox(height: 12),
                           ],
@@ -2888,7 +2939,9 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                               Text(
                                 served == null
                                     ? 'Your photo'
-                                    : 'Estimated calories',
+                                    : _meal.metadata['barcodeLabel'] != null
+                                        ? 'From the label'
+                                        : 'Estimated calories',
                                 style: Theme.of(
                                   context,
                                 ).textTheme.headlineSmall,
@@ -2900,7 +2953,9 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                               if (status.isNotEmpty) Text(status),
                             ],
                           ],
-                          if (_meal.photoPath != null) ...[
+                          // A label read off the photo's barcode is no estimate.
+                          if (_meal.photoPath != null &&
+                              _meal.metadata['barcodeLabel'] == null) ...[
                             Semantics(
                               header: true,
                               child: Text(
