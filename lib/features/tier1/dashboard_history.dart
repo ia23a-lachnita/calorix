@@ -1,10 +1,10 @@
-import 'dart:io';
 import 'dart:math' as math;
 import '../../core/theme/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import 'local_meal.dart';
+import 'meal_photo.dart';
 import 'motion.dart';
 import 'targets.dart';
 
@@ -420,16 +420,7 @@ class _DashboardHistoryState extends State<DashboardHistory> {
             for (final meal in recent.take(10))
               card(ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: meal.photoPath == null
-                      ? const Icon(Icons.restaurant)
-                      : ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: Image.file(File(meal.photoPath!),
-                              width: 48,
-                              height: 48,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => const Icon(
-                                  Icons.image_not_supported_outlined))),
+                  leading: MealThumb(photoPath: meal.photoPath),
                   title: Text(meal.name),
                   subtitle: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,

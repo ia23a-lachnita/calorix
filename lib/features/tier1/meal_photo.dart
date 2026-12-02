@@ -3,6 +3,36 @@ import 'package:flutter/material.dart';
 
 const _unavailable = 'Saved photo is unavailable';
 
+/// A meal row's leading square: its photo, or an icon tile of the same size so
+/// rows with and without a photo start their text at the same place.
+class MealThumb extends StatelessWidget {
+  const MealThumb({super.key, this.photoPath});
+  final String? photoPath;
+
+  static const size = 48.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    Widget tile(IconData icon) => ColoredBox(
+        color: colors.surfaceContainerHighest,
+        child: Icon(icon, color: colors.onSurfaceVariant));
+    return ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: SizedBox.square(
+            dimension: size,
+            child: photoPath == null
+                ? tile(Icons.restaurant)
+                : Image.file(File(photoPath!),
+                    fit: BoxFit.cover,
+                    cacheWidth:
+                        (size * MediaQuery.devicePixelRatioOf(context)).ceil(),
+                    excludeFromSemantics: true,
+                    errorBuilder: (_, __, ___) =>
+                        tile(Icons.image_not_supported_outlined))));
+  }
+}
+
 /// Read-only photo inspection; the editor and its unsaved fields stay underneath.
 class MealPhotoPreview extends StatelessWidget {
   const MealPhotoPreview(
@@ -33,8 +63,7 @@ class MealPhotoPreview extends StatelessWidget {
                   Image.file(File(photoPath),
                       fit: BoxFit.contain,
                       cacheHeight:
-                          (220 * MediaQuery.devicePixelRatioOf(context))
-                              .ceil(),
+                          (220 * MediaQuery.devicePixelRatioOf(context)).ceil(),
                       excludeFromSemantics: true,
                       errorBuilder: (_, __, ___) =>
                           const Center(child: Text(_unavailable))),

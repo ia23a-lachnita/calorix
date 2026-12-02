@@ -1,10 +1,10 @@
 import '../../core/theme/app_colors.dart';
-import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../shared/widgets/macro_ring.dart';
 import 'local_meal.dart';
+import 'meal_photo.dart';
 import 'motion.dart';
 import 'targets.dart';
 
@@ -274,16 +274,7 @@ class _DashboardTodayState extends State<DashboardToday> {
           for (final m in meals)
             Card(
                 child: ListTile(
-                    leading: m.photoPath == null
-                        ? const Icon(Icons.restaurant)
-                        : ClipRRect(
-                            borderRadius: BorderRadius.circular(10),
-                            child: Image.file(File(m.photoPath!),
-                                width: 48,
-                                height: 48,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => const Icon(
-                                    Icons.image_not_supported_outlined))),
+                    leading: MealThumb(photoPath: m.photoPath),
                     title: Text(m.name),
                     subtitle: Text(m.served == null
                         ? 'Nutrition not available'
