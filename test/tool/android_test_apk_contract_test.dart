@@ -93,6 +93,10 @@ const _testSecrets = <String>[
   'TEST_DEBUG_CERT_SHA256',
 ];
 
+/// App configuration that is no credential: the owner's Swiss Shopping
+/// address, kept out of the public source (unset, the app skips it).
+const _appConfigSecrets = <String>['SWISS_SHOPPING_URL'];
+
 const _productionReleaseSecrets = <String>[
   'KEYSTORE_BASE64',
   'KEYSTORE_PASSWORD',
@@ -645,7 +649,7 @@ void main() {
     });
 
     test(
-      'requires exactly four test secrets and no production release secrets',
+      'requires exactly four test secrets, the app config, and no production release secrets',
       () {
         final file = File(_workflow);
         expect(
@@ -661,10 +665,10 @@ void main() {
         }
         expect(
           secretRefs,
-          _testSecrets.toSet(),
+          {..._testSecrets, ..._appConfigSecrets},
           reason:
-              'workflow must reference exactly the four test secrets '
-              'and no others; found ${secretRefs.toList()..sort()}',
+              'workflow must reference exactly the four test secrets and the '
+              'app config, no others; found ${secretRefs.toList()..sort()}',
         );
 
         for (final name in _productionReleaseSecrets) {
@@ -1038,7 +1042,9 @@ fi
         '--release',
         '--split-per-abi',
         '--target-platform',
-        'android-arm64'
+        'android-arm64',
+        // Unset in this fixture: the app then uses Open Food Facts only.
+        '--dart-define=SWISS_SHOPPING_URL='
       ]);
       expect(properties.readAsStringSync(),
           'storeFile=${fixtureHome.path}/.android/debug.keystore\nstorePassword=android\nkeyAlias=androiddebugkey\nkeyPassword=android\n');
