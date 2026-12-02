@@ -131,11 +131,12 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
         final unit = product!.basis.quantity.unit;
         final pack = product!.productQuantity;
         final serving = product!.servingQuantity;
-        final amountGuess = pack != null && pack.unit == unit && pack.amount <= 150
-            ? pack.amount
-            : serving != null && serving.unit == unit && serving.amount >= 5
-                ? serving.amount
-                : null;
+        final amountGuess =
+            pack != null && pack.unit == unit && pack.amount <= 150
+                ? pack.amount
+                : serving != null && serving.unit == unit && serving.amount >= 5
+                    ? serving.amount
+                    : null;
         amount.text = amountGuess == null ? '' : fmt(amountGuess);
       } else {
         message = switch (result.status) {
@@ -192,8 +193,11 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
     }
   }
 
+  // Whole kcal and one decimal for grams: label figures are not more precise.
+  String grams(double value) =>
+      value.toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '');
   String nutrition(Tier1Nutrients n) =>
-      "${fmt(n.kcal)} kcal${n.proteinG == null ? '' : ' · ${fmt(n.proteinG!)} g protein'}${n.carbsG == null ? '' : ' · ${fmt(n.carbsG!)} g carbs'}${n.fatG == null ? '' : ' · ${fmt(n.fatG!)} g fat'}";
+      "${n.kcal.round()} kcal${n.proteinG == null ? '' : ' · ${grams(n.proteinG!)} g protein'}${n.carbsG == null ? '' : ' · ${grams(n.carbsG!)} g carbs'}${n.fatG == null ? '' : ' · ${grams(n.fatG!)} g fat'}";
 
   @override
   Widget build(BuildContext context) {
@@ -252,7 +256,10 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.titleLarge),
-          Text('Open Food Facts · ${p.gtin.digits}'),
+          const SizedBox(height: 4),
+          Text('Open Food Facts · ${p.gtin.digits}',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant)),
           const SizedBox(height: 12),
           Text(
               'Label per ${fmt(basis.quantity.amount)} ${unit(basis.quantity.unit)}'),
