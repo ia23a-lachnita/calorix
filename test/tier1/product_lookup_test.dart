@@ -1,0 +1,163 @@
+import 'dart:convert';
+import 'package:calorix/features/tier1/local_meal.dart';
+import 'package:calorix/features/tier1/off_lookup.dart';
+import 'package:calorix/features/tier1/product_lookup.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+// Swiss Shopping's own answers for the Alnatura rice cakes (2026-12-02).
+const _riceCakes = {
+  'id': '100049700',
+  'chain': 'migros',
+  'name': 'Reiswaffeln',
+  'brand': 'Alnatura',
+  'variant': 'Bio, Rote Beete & Apfel',
+  'size': '23.5g',
+};
+const _riceLabel = {
+  'chain': 'migros',
+  'productId': '100049700',
+  'nutrition': {
+    'energyKcal': 372,
+    'protein': 6.9,
+    'carbs': 81,
+    'fat': 1.8,
+    'sugar': 13,
+    'per': 'g'
+  }
+};
+
+OffResponse _ok(Object body) => OffResponse(200, utf8.encode(jsonEncode(body)));
+
+/// A Swiss Shopping that answers a search with [data] and [exactKeys], and a
+/// product detail with [label]; [down] refuses every call.
+SwissLookup _swiss(
+    {List<Map<String, Object>> data = const [],
+    List<String> exactKeys = const [],
+    Object? label = _riceLabel,
+    bool down = false,
+    List<String>? calls}) {
+  return SwissLookup(Uri.parse('https://swiss.test'),
+      transport: (uri, {postJson}) async {
+    calls?.add(postJson == null ? uri.toString() : '${uri.path} $postJson');
+    if (down) throw Exception('offline');
+    if (uri.path == '/api/search-products') {
+      return _ok({
+        'ok': true,
+        'data': data,
+        'metadata': {
+          'barcode': {'exactKeys': exactKeys}
+        }
+      });
+    }
+    return _ok({'ok': true, 'data': label});
+  });
+}
+
+class _Off extends OffLookup {
+  _Off(this.result);
+  final OffLookupResult result;
+  final asked = <String>[];
+  @override
+  Future<OffLookupResult> lookup(Gtin gtin) async {
+    asked.add(gtin.digits);
+    return result;
+  }
+}
+
+BarcodeProduct _offProduct(String code) => BarcodeProduct(
+    name: 'Cola',
+    code: code,
+    basis: BarcodeNutritionBasis(
+        quantity: const BarcodeQuantity(amount: 100, unit: BarcodeUnit.ml),
+        nutrients: Tier1Nutrients(kcal: 42),
+        labelSource: 'packaging'));
+
+void main() {
+  test('a typed number keeps its digits; letters and short numbers are refused',
+      () {
+    expect(productCode(' 104 238 200 000 '), '104238200000');
+    expect(productCode('4.541.900'), '4541900');
+    expect(productCode('12345'), isNull);
+    expect(productCode('Cola'), isNull);
+  });
+
+  test("a Migros article number finds the shop's label and its pack", () async {
+    final calls = <String>[];
+    final off = _Off(const OffLookupResult(OffLookupStatus.notFound));
+    final result = await StandardProductLookup(
+            swiss: _swiss(
+                data: [_riceCakes],
+                exactKeys: ['migros:100049700'],
+                calls: calls),
+            off: off)
+        .find('104238200000');
+    final p = result.product!;
+    expect(result.status, ProductLookupStatus.found);
+    expect(p.name, 'Alnatura Reiswaffeln, Bio, Rote Beete & Apfel');
+    expect((p.source, p.shop, p.code), (swissSource, 'Migros', '104238200000'));
+    expect(p.basis.nutrients.kcal, 372);
+    expect(p.basis.sugarsG, 13);
+    expect(p.productQuantity!.amount, 23.5);
+    expect(calls.last,
+        'https://swiss.test/api/product-detail?chain=migros&id=100049700');
+    expect(off.asked, isEmpty);
+    // Saved with the meal, it opens again as Swiss Shopping's.
+    final back = BarcodeProduct.fromJson(jsonDecode(jsonEncode(p.toJson())));
+    expect((back.source, back.shop, back.code),
+        (swissSource, 'Migros', '104238200000'));
+  });
+
+  test(
+      'a number several products share lists them, and a choice gives its label',
+      () async {
+    final lookup = StandardProductLookup(
+        swiss: _swiss(data: [
+          _riceCakes,
+          {'id': '1042382', 'chain': 'coop', 'name': 'Apfelsaft', 'size': '1l'},
+        ]),
+        off: _Off(const OffLookupResult(OffLookupStatus.notFound)));
+    final several = await lookup.find('1042382');
+    expect(several.status, ProductLookupStatus.several);
+    expect(several.choices.map((c) => '${c.shop} ${c.name}'), [
+      'Migros Alnatura Reiswaffeln, Bio, Rote Beete & Apfel',
+      'Coop Apfelsaft'
+    ]);
+    final chosen = await lookup.choose('1042382', several.choices.first);
+    expect(chosen.product!.basis.nutrients.kcal, 372);
+  });
+
+  test("a barcode Swiss Shopping does not hold goes to Open Food Facts",
+      () async {
+    final off = _Off(
+        OffLookupResult(OffLookupStatus.found, _offProduct('5449000131805')));
+    // Similar products for an unknown code are not this product.
+    final result =
+        await StandardProductLookup(swiss: _swiss(data: [_riceCakes]), off: off)
+            .find('5449000131805');
+    expect(result.product!.source, offSource);
+    expect(off.asked, ['5449000131805']);
+  });
+
+  test('off the tailnet barcodes still resolve, article numbers say so',
+      () async {
+    final off = _Off(
+        OffLookupResult(OffLookupStatus.found, _offProduct('5449000131805')));
+    final lookup = StandardProductLookup(swiss: _swiss(down: true), off: off);
+    expect(
+        (await lookup.find('5449000131805')).status, ProductLookupStatus.found);
+    // A Coop number (seven digits, no barcode) needs Swiss Shopping.
+    expect(
+        (await lookup.find('3755652')).status, ProductLookupStatus.unavailable);
+  });
+
+  test('a held article without a published label says it has none', () async {
+    final result = await StandardProductLookup(
+            swiss: _swiss(
+                data: [_riceCakes],
+                exactKeys: ['migros:100049700'],
+                label: {'chain': 'migros', 'productId': '100049700'}),
+            off: _Off(const OffLookupResult(OffLookupStatus.notFound)))
+        .find('104238200000');
+    expect(result.status, ProductLookupStatus.noLabel);
+  });
+}

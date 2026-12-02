@@ -3,7 +3,9 @@ import 'package:calorix/features/tier1/local_meal_store.dart';
 import 'package:calorix/features/tier1/local_meal.dart';
 import 'package:calorix/features/tier1/tier1_app.dart';
 import 'package:calorix/features/tier1/barcode_entry.dart';
+import 'package:calorix/features/tier1/barcode_scanner.dart';
 import 'package:calorix/features/tier1/off_lookup.dart';
+import 'package:calorix/features/tier1/product_lookup.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../scan/support/fake_camera_service.dart';
@@ -33,26 +35,30 @@ class _Store extends Tier1MealStore {
 
 final sample = BarcodeProduct(
     name: 'Cereal',
-    gtin: Gtin.parse('4006381333931'),
+    code: '4006381333931',
     basis: BarcodeNutritionBasis(
         quantity: const BarcodeQuantity(amount: 50, unit: BarcodeUnit.g),
         nutrients: Tier1Nutrients(kcal: 200, proteinG: 5),
         labelSource: 'packaging'),
     servingQuantity: const BarcodeQuantity(amount: 75, unit: BarcodeUnit.g));
 
-class _Lookup extends OffLookup {
+class _Lookup implements ProductLookup {
   _Lookup([this.product]);
   final BarcodeProduct? product;
   @override
-  Future<OffLookupResult> lookup(Gtin gtin) async =>
-      OffLookupResult(OffLookupStatus.found, product ?? sample);
+  Future<ProductLookupResult> find(String code) async =>
+      ProductLookupResult(ProductLookupStatus.found,
+          product: product ?? sample);
+  @override
+  Future<ProductLookupResult> choose(String code, ProductChoice choice) =>
+      find(code);
 }
 
 // Open Food Facts' own record for these rice cakes: a 23.5 g pack, a 2.35 g
 // "serving", and the barcode inside the name.
 final riceCakes = BarcodeProduct(
     name: 'Alnatura Reiswaffeln 4104420188174 Bio',
-    gtin: Gtin.parse('4104420188174'),
+    code: '4104420188174',
     basis: BarcodeNutritionBasis(
         quantity: const BarcodeQuantity(amount: 100, unit: BarcodeUnit.g),
         nutrients: Tier1Nutrients(kcal: 372),
@@ -159,5 +165,69 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Scan or enter barcode'), findsOneWidget);
+  });
+
+  testWidgets(
+      "a photo's barcode is looked up at once and its label kept with the photo",
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final store = _Store();
+    final photo = Tier1Meal(
+        id: 'p',
+        capturedAt: DateTime(2026),
+        name: 'New meal',
+        photoPath: '/missing.jpg',
+        source: 'photo');
+    await store.save(photo);
+    await tester.pumpWidget(MaterialApp(
+        home: BarcodeEntry(
+            store: store,
+            now: () => DateTime(2026),
+            lookup: _Lookup(riceCakes),
+            meal: store.records.single,
+            initialCode: '4104420188174')));
+    await tester.pumpAndSettle();
+    expect(find.text('Alnatura Reiswaffeln Bio'), findsOneWidget);
+    await tester.ensureVisible(find.text('Save meal'));
+    await tester.tap(find.text('Save meal'));
+    await tester.pumpAndSettle();
+    final saved = store.records.single;
+    expect(saved.photoPath, '/missing.jpg');
+    expect(saved.name, 'Alnatura Reiswaffeln Bio');
+    expect(saved.served!.kcal, closeTo(87.42, 0.01));
+    expect(saved.metadata['barcodeLabel'], isNotNull);
+  });
+
+  testWidgets('a meal photo with a barcode offers its label', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final read = <String>[];
+    photoBarcodeReader = (path) async {
+      read.add(path);
+      return '4104420188174';
+    };
+    addTearDown(() => photoBarcodeReader = readPhotoBarcode);
+    final store = _Store();
+    await store.save(Tier1Meal(
+        id: 'p',
+        capturedAt: DateTime.now(),
+        name: 'New meal',
+        photoPath: '/missing.jpg',
+        source: 'photo'));
+    await tester
+        .pumpWidget(Tier1App(store: store, camera: FakeCameraService()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Today'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('New meal').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New meal').first);
+    await tester.pumpAndSettle();
+    expect(read, ['/missing.jpg']);
+    expect(find.text('Barcode in this photo'), findsOneWidget);
+    expect(find.text('Use its label'), findsOneWidget);
   });
 }

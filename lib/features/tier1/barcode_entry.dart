@@ -5,6 +5,7 @@ import 'barcode_scanner.dart';
 import 'local_meal.dart';
 import 'local_meal_store.dart';
 import 'off_lookup.dart';
+import 'product_lookup.dart';
 import 'motion.dart';
 
 /// Enter a product identifier, confirm its label, and save a local serving.
@@ -15,12 +16,17 @@ class BarcodeEntry extends StatefulWidget {
       required this.now,
       this.meal,
       this.lookup,
-      this.scan});
+      this.scan,
+      this.initialCode});
   final Tier1MealStore store;
   final DateTime Function() now;
   final Tier1Meal? meal;
-  final OffLookup? lookup;
+  final ProductLookup? lookup;
   final Future<String?> Function()? scan;
+
+  /// A code found elsewhere (a meal photo's barcode): looked up at once, and
+  /// its label saved onto [meal].
+  final String? initialCode;
   @override
   State<BarcodeEntry> createState() => _BarcodeEntryState();
 }
@@ -29,19 +35,32 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
   final code = TextEditingController();
   final amount = TextEditingController();
   BarcodeProduct? product;
+  List<ProductChoice> choices = const [];
+  late final ProductLookup _lookup = widget.lookup ?? StandardProductLookup();
   String? message;
   bool busy = false;
   bool saving = false;
+
+  /// Looking a code up, not editing a saved label's serving.
+  bool get _entry => widget.meal == null || widget.initialCode != null;
+
   @override
   void initState() {
     super.initState();
+    if (widget.initialCode != null) {
+      code.text = widget.initialCode!;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) lookup();
+      });
+      return;
+    }
     final saved = widget.meal?.metadata['barcodeLabel'];
     if (saved is Map) {
       try {
         product = BarcodeProduct.fromJson(saved['product']);
         final selected = BarcodeQuantity.fromJson(saved['quantity']);
         product!.scale(selected);
-        code.text = product!.gtin.digits;
+        code.text = product!.code;
         amount.text = selected.amount.toString();
       } catch (_) {
         message = 'Saved label could not be opened.';
@@ -96,34 +115,37 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
     }
   }
 
-  Future<void> lookup() async {
-    if (busy) return;
-    Gtin gtin;
-    try {
-      gtin = Gtin.parse(code.text.trim());
-    } catch (_) {
-      setState(() {
-        product = null;
-        message = 'Enter a valid barcode number.';
+  Future<void> lookup() => _show(() {
+        final digits = productCode(code.text);
+        return digits == null
+            ? Future.value(
+                const ProductLookupResult(ProductLookupStatus.invalid))
+            : _lookup.find(digits);
       });
-      return;
-    }
+
+  Future<void> pick(ProductChoice choice) =>
+      _show(() => _lookup.choose(productCode(code.text) ?? '', choice));
+
+  Future<void> _show(Future<ProductLookupResult> Function() run) async {
+    if (busy) return;
     setState(() {
       busy = true;
       message = null;
       product = null;
+      choices = const [];
     });
-    OffLookupResult result;
+    ProductLookupResult result;
     try {
-      result = await (widget.lookup ?? OffLookup()).lookup(gtin);
+      result = await run();
     } catch (_) {
       // A lookup that throws must not leave the page stuck on busy.
-      result = const OffLookupResult(OffLookupStatus.unavailable);
+      result = const ProductLookupResult(ProductLookupStatus.unavailable);
     }
     if (!mounted) return;
     setState(() {
       busy = false;
       product = result.product;
+      choices = result.choices;
       if (product != null) {
         // A small pack is usually eaten whole; otherwise the label's
         // serving, when it is a real portion (Open Food Facts lists a 2.35 g
@@ -140,9 +162,13 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
         amount.text = amountGuess == null ? '' : fmt(amountGuess);
       } else {
         message = switch (result.status) {
-          OffLookupStatus.notFound =>
+          ProductLookupStatus.several => 'Several products have this number.',
+          ProductLookupStatus.invalid => swissShoppingUrl.isEmpty
+              ? 'Enter a valid barcode number.'
+              : 'Enter a valid barcode or article number.',
+          ProductLookupStatus.notFound =>
             'Product not found. Check the number or use manual entry.',
-          OffLookupStatus.unavailable =>
+          ProductLookupStatus.unavailable =>
             'Could not look up this product. Check your connection and try again.',
           _ =>
             'This product has no usable nutrition label. Use manual entry instead.',
@@ -205,13 +231,13 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
     final total = p != null && q != null ? p.scale(q) : null;
     final basis = p?.basis;
     return Scaffold(
-      appBar:
-          AppBar(title: Text(widget.meal == null ? 'Barcode' : 'Edit serving')),
+      appBar: AppBar(title: Text(_entry ? 'Barcode' : 'Edit serving')),
       body: SafeArea(
           child: ListView(padding: const EdgeInsets.all(20), children: [
-        if (widget.meal == null) ...[
-          const Text(
-              'Scan a barcode or enter its number. The number is sent to Open Food Facts to find the label.'),
+        if (_entry) ...[
+          Text(swissShoppingUrl.isEmpty
+              ? 'Scan a barcode or enter its number. The number is sent to Open Food Facts to find the label.'
+              : 'Scan a barcode, or enter it or a Migros or Coop article number. The number is sent to Swiss Shopping and Open Food Facts to find the label.'),
           const SizedBox(height: 12),
           OutlinedButton.icon(
               onPressed: busy ? null : scan,
@@ -222,9 +248,13 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
               enabled: !busy,
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(labelText: 'Barcode number'),
+              decoration: InputDecoration(
+                  labelText: swissShoppingUrl.isEmpty
+                      ? 'Barcode number'
+                      : 'Barcode or article number'),
               onChanged: (_) => setState(() {
                     product = null;
+                    choices = const [];
                     message = null;
                   })),
           const SizedBox(height: 12),
@@ -241,6 +271,14 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       child: Text(message!,
                           key: const ValueKey('barcode-message'))),
+                  for (final c in choices)
+                    ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(c.name),
+                        subtitle: Text(
+                            c.size == null ? c.shop : '${c.shop} · ${c.size}'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: busy ? null : () => pick(c)),
                   if (widget.meal == null && product == null)
                     TextButton(
                         onPressed: busy
@@ -251,13 +289,12 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
         ),
         if (p != null && basis != null) ...[
           const SizedBox(height: 24),
-          // Open Food Facts names often carry the barcode itself: not shown.
-          Text(p.name.replaceAll(RegExp(r'\s*\b\d{8,14}\b\s*'), ' ').trim(),
+          Text(p.displayName,
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
-          Text('Open Food Facts · ${p.gtin.digits}',
+          Text('${p.shop ?? p.source} · ${p.code}',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant)),
           const SizedBox(height: 12),

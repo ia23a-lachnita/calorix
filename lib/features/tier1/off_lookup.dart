@@ -104,25 +104,50 @@ class BarcodeNutritionBasis {
   }
 }
 
+/// Where a label came from: Open Food Facts by barcode, or the owner's Swiss
+/// Shopping catalogue by barcode or a shop's own article number.
+const offSource = 'Open Food Facts';
+const swissSource = 'Swiss Shopping';
+
 class BarcodeProduct {
   BarcodeProduct(
       {required this.name,
-      required this.gtin,
+      required this.code,
       required this.basis,
+      this.source = offSource,
+      this.shop,
       this.productQuantity,
       this.servingQuantity}) {
     if (name.trim().isEmpty || name.length > 160) {
       throw ArgumentError.value(name, 'name');
     }
+    if (source == offSource) {
+      Gtin.parse(code);
+    } else if (source != swissSource ||
+        !RegExp(r'^[0-9]{6,14}$').hasMatch(code)) {
+      throw ArgumentError.value(code, 'code');
+    }
     productQuantity?.validate();
     servingQuantity?.validate();
   }
   final String name;
-  final Gtin gtin;
+
+  /// [name] without the barcode Open Food Facts names often carry
+  /// ("Alnatura Reiswaffeln 4104420188174 Bio"), for the screen and the meal.
+  String get displayName {
+    final clean = name.replaceAll(RegExp(r'\s*\b\d{8,14}\b\s*'), ' ').trim();
+    return clean.isEmpty ? name : clean;
+  }
+
+  /// The barcode, or for Swiss Shopping also a shop's article number.
+  final String code;
   final BarcodeNutritionBasis basis;
+  final String source;
+
+  /// The shop whose label this is (Migros, Coop …), for Swiss Shopping.
+  final String? shop;
   final BarcodeQuantity? productQuantity;
   final BarcodeQuantity? servingQuantity;
-  String get source => 'Open Food Facts';
   Tier1Nutrients scale(BarcodeQuantity portion) {
     portion.validate();
     if (portion.unit != basis.quantity.unit) {
@@ -134,8 +159,9 @@ class BarcodeProduct {
   Map<String, dynamic> toJson() => {
         'schemaVersion': 1,
         'source': source,
+        if (shop != null) 'shop': shop,
         'name': name,
-        'barcode': gtin.digits,
+        'barcode': code,
         'basis': basis.toJson(),
         'productQuantity': productQuantity?.toJson(),
         'servingQuantity': servingQuantity?.toJson()
@@ -144,14 +170,17 @@ class BarcodeProduct {
     try {
       if (value is! Map ||
           value['schemaVersion'] != 1 ||
-          value['source'] != 'Open Food Facts' ||
+          (value['source'] != offSource && value['source'] != swissSource) ||
+          (value['shop'] != null && value['shop'] is! String) ||
           value['name'] is! String ||
           value['barcode'] is! String) {
         throw const FormatException('Invalid product');
       }
       return BarcodeProduct(
           name: value['name'] as String,
-          gtin: Gtin.parse(value['barcode'] as String),
+          code: value['barcode'] as String,
+          source: value['source'] as String,
+          shop: value['shop'] as String?,
           basis: BarcodeNutritionBasis.fromJson(value['basis']),
           productQuantity: value['productQuantity'] == null
               ? null
@@ -212,7 +241,8 @@ class OffLookup {
           (body['result'] as Map)['id'] == 'product_not_found') {
         return const OffLookupResult(OffLookupStatus.notFound);
       }
-      if ((body['status'] != 'success' && body['status'] != 'success_with_warnings') ||
+      if ((body['status'] != 'success' &&
+              body['status'] != 'success_with_warnings') ||
           body['result'] is! Map ||
           (body['result'] as Map)['id'] != 'product_found' ||
           body['product'] is! Map) {
@@ -280,7 +310,10 @@ class OffLookup {
           }
           final factor = units[field['unit']];
           final value = (field['value'] as num).toDouble();
-          if (factor == null || !value.isFinite || value < 0 || value > 1000000) {
+          if (factor == null ||
+              !value.isFinite ||
+              value < 0 ||
+              value > 1000000) {
             return null;
           }
           return value * factor;
@@ -348,7 +381,7 @@ class OffLookup {
                 final n = (product['product_name'] as String).trim();
                 return n.length > 160 ? n.substring(0, 160).trimRight() : n;
               }(),
-              gtin: gtin,
+              code: gtin.digits,
               basis: basis,
               productQuantity: quantity(product['product_quantity'],
                   product['product_quantity_unit']),

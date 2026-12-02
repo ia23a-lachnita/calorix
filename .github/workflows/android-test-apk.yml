@@ -57,12 +57,17 @@ jobs:
           tool/ci/prepare_android_test_apk.sh prepare --root "$GITHUB_WORKSPACE"
 
       - name: Build release test APK
+        # The owner's Swiss Shopping server, a secret so the public repository
+        # and its logs never name it; unset, the app uses Open Food Facts only.
+        env:
+          SWISS_SHOPPING_URL: ${{ secrets.SWISS_SHOPPING_URL }}
         run: |
           fvm install
           fvm flutter pub get
           umask 077
           printf 'storeFile=%s\nstorePassword=android\nkeyAlias=androiddebugkey\nkeyPassword=android\n' "$HOME/.android/debug.keystore" > android/key.properties
-          fvm flutter build apk --release --split-per-abi --target-platform android-arm64
+          fvm flutter build apk --release --split-per-abi --target-platform android-arm64 \
+            --dart-define=SWISS_SHOPPING_URL="$SWISS_SHOPPING_URL"
 
       - name: Sign test APK with test certificate
         run: |
