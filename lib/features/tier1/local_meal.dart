@@ -707,8 +707,8 @@ class Tier1Meal {
         final label = result.metadata['barcodeLabel'] as Map;
         final product = BarcodeProduct.fromJson(label['product']);
         final quantity = BarcodeQuantity.fromJson(label['quantity']);
-        if (result.photoPath != null ||
-            result.analysis != null ||
+        // A photo may carry its barcode's label (`withBarcodeLabel`).
+        if (result.analysis != null ||
             !_sameNutrients(result.served, product.scale(quantity),
                 approximate: true)) {
           throw const FormatException();

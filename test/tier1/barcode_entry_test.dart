@@ -193,7 +193,8 @@ void main() {
     await tester.ensureVisible(find.text('Save meal'));
     await tester.tap(find.text('Save meal'));
     await tester.pumpAndSettle();
-    final saved = store.records.single;
+    // Read back as the store reads it: a photo with a label must load.
+    final saved = Tier1Meal.fromJson(store.records.single.toJson());
     expect(saved.photoPath, '/missing.jpg');
     expect(saved.name, 'Alnatura Reiswaffeln Bio');
     expect(saved.served!.kcal, closeTo(87.42, 0.01));

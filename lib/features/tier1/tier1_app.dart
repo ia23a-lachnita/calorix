@@ -1610,16 +1610,40 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
     }
   }
 
+  // The button under the text, full width: beside it, the title wrapped and
+  // the 13 digits broke over two lines (S20, 2026-12-02).
   Widget _photoBarcodeOffer() => Card(
       key: const ValueKey('photo-barcode'),
       margin: EdgeInsets.zero,
-      child: ListTile(
-          leading: const Icon(Icons.qr_code_2),
-          title: const Text('Barcode in this photo'),
-          subtitle: Text(_photoCode!),
-          trailing: FilledButton.tonal(
-              onPressed: _busy || _dirty ? null : _usePhotoBarcode,
-              child: const Text('Use its label'))));
+      child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(children: [
+                  const Icon(Icons.qr_code_2),
+                  const SizedBox(width: 12),
+                  Expanded(
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                        Text('Barcode in this photo',
+                            style: Theme.of(context).textTheme.titleMedium),
+                        Text(_photoCode!,
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodySmall
+                                ?.copyWith(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant)),
+                      ])),
+                ]),
+                const SizedBox(height: 12),
+                FilledButton.tonal(
+                    onPressed: _busy || _dirty ? null : _usePhotoBarcode,
+                    child: const Text('Use its label')),
+              ])));
 
   Future<void> _usePhotoBarcode() async {
     final saved = await Navigator.of(context).push<bool>(MaterialPageRoute(
