@@ -52,6 +52,63 @@ class _Lookup implements ProductLookup {
   @override
   Future<ProductLookupResult> choose(String code, ProductChoice choice) =>
       find(code);
+  @override
+  bool get searchesNames => false;
+  @override
+  Future<ProductLookupResult> search(String text) async =>
+      const ProductLookupResult(ProductLookupStatus.invalid);
+}
+
+/// Swiss Shopping by name: two rice cakes, the second without a label.
+class _Names implements ProductLookup {
+  final searched = <String>[];
+  final chosen = <String>[];
+  static const choices = [
+    ProductChoice(
+        chain: 'migros',
+        id: '100049700',
+        name: 'Alnatura Reiswaffeln, Bio, Rote Beete & Apfel',
+        size: '23.5g',
+        imageUrl: 'https://image.migros.ch/rice.png'),
+    ProductChoice(
+        chain: 'coop',
+        id: '4287291',
+        name: 'Reiswaffeln mit Salz',
+        size: '130g'),
+  ];
+  @override
+  bool get searchesNames => true;
+  @override
+  Future<ProductLookupResult> search(String text) async {
+    searched.add(text);
+    return const ProductLookupResult(ProductLookupStatus.several,
+        choices: choices);
+  }
+
+  @override
+  Future<ProductLookupResult> find(String code) async =>
+      const ProductLookupResult(ProductLookupStatus.notFound);
+  @override
+  Future<ProductLookupResult> choose(String code, ProductChoice choice) async {
+    chosen.add('$code ${choice.chain}');
+    if (choice.chain == 'coop') {
+      return const ProductLookupResult(ProductLookupStatus.noLabel);
+    }
+    return ProductLookupResult(ProductLookupStatus.found,
+        product: BarcodeProduct(
+            name: choice.name,
+            code: code,
+            source: swissSource,
+            shop: choice.shop,
+            imageUrl: choice.imageUrl,
+            basis: BarcodeNutritionBasis(
+                quantity:
+                    const BarcodeQuantity(amount: 100, unit: BarcodeUnit.g),
+                nutrients: Tier1Nutrients(kcal: 372),
+                labelSource: 'packaging'),
+            productQuantity:
+                const BarcodeQuantity(amount: 23.5, unit: BarcodeUnit.g)));
+  }
 }
 
 // Open Food Facts' own record for these rice cakes: a 23.5 g pack, a 2.35 g
@@ -155,7 +212,49 @@ void main() {
         tester.widget<TextField>(find.byKey(const ValueKey('barcode-serving')));
     expect(field.controller!.text, '23.5');
   });
-  testWidgets('Scan offers barcode entry', (tester) async {
+  testWidgets(
+      'a name lists the shops\' products with pictures, and one without a label sends back to the list',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final names = _Names();
+    final store = _Store();
+    await tester.pumpWidget(MaterialApp(
+        home: BarcodeEntry(
+            store: store, now: () => DateTime(2026), lookup: names)));
+    await tester.enterText(
+        find.widgetWithText(TextField, 'Barcode, article number or name'),
+        ' Reiswaffeln ');
+    await tester.tap(find.text('Find product'));
+    await tester.pumpAndSettle();
+    expect(names.searched, ['Reiswaffeln']);
+    expect(find.text('Pick the product.'), findsOneWidget);
+    // Each result with its picture, or the pack icon when it has none.
+    expect(find.byType(ProductPicture), findsNWidgets(2));
+    expect(find.byIcon(Icons.inventory_2_outlined), findsWidgets);
+    await tester.tap(find.text('Reiswaffeln mit Salz'));
+    await tester.pumpAndSettle();
+    expect(find.text('That product has no nutrition label. Pick another.'),
+        findsOneWidget);
+    await tester
+        .tap(find.text('Alnatura Reiswaffeln, Bio, Rote Beete & Apfel'));
+    await tester.pumpAndSettle();
+    // Picked by name, kept under the shop's article number.
+    expect(names.chosen, ['4287291 coop', '100049700 migros']);
+    expect(find.text('Migros · 100049700'), findsOneWidget);
+    final field =
+        tester.widget<TextField>(find.byKey(const ValueKey('barcode-serving')));
+    expect(field.controller!.text, '23.5');
+    await tester.ensureVisible(find.text('Save meal'));
+    await tester.tap(find.text('Save meal'));
+    await tester.pumpAndSettle();
+    final saved = Tier1Meal.fromJson(store.records.single.toJson());
+    final label = saved.metadata['barcodeLabel'] as Map;
+    expect(BarcodeProduct.fromJson(label['product']).imageUrl,
+        'https://image.migros.ch/rice.png');
+  });
+  testWidgets('Scan offers barcode and product search', (tester) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -164,7 +263,7 @@ void main() {
       camera: FakeCameraService(),
     ));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Scan or enter barcode'), findsOneWidget);
+    expect(find.byTooltip('Scan or find a product'), findsOneWidget);
   });
 
   testWidgets(

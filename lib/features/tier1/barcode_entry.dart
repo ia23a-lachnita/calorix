@@ -41,6 +41,10 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
   bool busy = false;
   bool saving = false;
 
+  /// The last lookup was by name: its choices are search results.
+  bool named = false;
+  bool get _names => _lookup.searchesNames;
+
   /// Looking a code up, not editing a saved label's serving.
   bool get _entry => widget.meal == null || widget.initialCode != null;
 
@@ -115,24 +119,31 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
     }
   }
 
-  Future<void> lookup() => _show(() {
-        final digits = productCode(code.text);
-        return digits == null
-            ? Future.value(
-                const ProductLookupResult(ProductLookupStatus.invalid))
-            : _lookup.find(digits);
-      });
+  Future<void> lookup() {
+    final text = code.text.trim();
+    final digits = productCode(text);
+    named = digits == null && _names && text.length >= 2;
+    return _show(() => digits != null
+        ? _lookup.find(digits)
+        : named
+            ? _lookup.search(text)
+            : Future.value(
+                const ProductLookupResult(ProductLookupStatus.invalid)));
+  }
 
+  /// A product picked by name is saved under its article number.
   Future<void> pick(ProductChoice choice) =>
-      _show(() => _lookup.choose(productCode(code.text) ?? '', choice));
+      _show(() => _lookup.choose(productCode(code.text) ?? choice.id, choice),
+          back: choices);
 
-  Future<void> _show(Future<ProductLookupResult> Function() run) async {
+  /// [back]: the choices to offer again when the picked one has no label.
+  Future<void> _show(Future<ProductLookupResult> Function() run,
+      {List<ProductChoice> back = const []}) async {
     if (busy) return;
     setState(() {
       busy = true;
       message = null;
       product = null;
-      choices = const [];
     });
     ProductLookupResult result;
     try {
@@ -145,7 +156,9 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
     setState(() {
       busy = false;
       product = result.product;
-      choices = result.choices;
+      choices = result.product == null && result.choices.isEmpty
+          ? back
+          : result.choices;
       if (product != null) {
         // A small pack is usually eaten whole; otherwise the label's
         // serving, when it is a real portion (Open Food Facts lists a 2.35 g
@@ -162,12 +175,18 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
         amount.text = amountGuess == null ? '' : fmt(amountGuess);
       } else {
         message = switch (result.status) {
-          ProductLookupStatus.several => 'Several products have this number.',
-          ProductLookupStatus.invalid => swissShoppingUrl.isEmpty
-              ? 'Enter a valid barcode number.'
-              : 'Enter a valid barcode or article number.',
-          ProductLookupStatus.notFound =>
-            'Product not found. Check the number or use manual entry.',
+          ProductLookupStatus.several =>
+            named ? 'Pick the product.' : 'Several products have this number.',
+          _
+              when back.isNotEmpty &&
+                  result.status != ProductLookupStatus.unavailable =>
+            'That product has no nutrition label. Pick another.',
+          ProductLookupStatus.invalid => _names
+              ? 'Enter a barcode, an article number or a product name.'
+              : 'Enter a valid barcode number.',
+          ProductLookupStatus.notFound => named
+              ? 'No Migros or Coop product found. Try other words or use manual entry.'
+              : 'Product not found. Check the number or use manual entry.',
           ProductLookupStatus.unavailable =>
             'Could not look up this product. Check your connection and try again.',
           _ =>
@@ -231,13 +250,13 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
     final total = p != null && q != null ? p.scale(q) : null;
     final basis = p?.basis;
     return Scaffold(
-      appBar: AppBar(title: Text(_entry ? 'Barcode' : 'Edit serving')),
+      appBar: AppBar(title: Text(_entry ? 'Add product' : 'Edit serving')),
       body: SafeArea(
           child: ListView(padding: const EdgeInsets.all(20), children: [
         if (_entry) ...[
-          Text(swissShoppingUrl.isEmpty
-              ? 'Scan a barcode or enter its number. The number is sent to Open Food Facts to find the label.'
-              : 'Scan a barcode, or enter it or a Migros or Coop article number. The number is sent to Swiss Shopping and Open Food Facts to find the label.'),
+          Text(_names
+              ? 'Scan a barcode, or enter it, a Migros or Coop article number or a product name. What you enter is sent to Swiss Shopping, a barcode also to Open Food Facts; pictures load from the shops.'
+              : 'Scan a barcode or enter its number. The number is sent to Open Food Facts to find the label.'),
           const SizedBox(height: 12),
           OutlinedButton.icon(
               onPressed: busy ? null : scan,
@@ -246,12 +265,15 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
           TextField(
               controller: code,
               enabled: !busy,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              keyboardType: _names ? TextInputType.text : TextInputType.number,
+              textInputAction: TextInputAction.search,
+              inputFormatters:
+                  _names ? null : [FilteringTextInputFormatter.digitsOnly],
+              onSubmitted: (_) => lookup(),
               decoration: InputDecoration(
-                  labelText: swissShoppingUrl.isEmpty
-                      ? 'Barcode number'
-                      : 'Barcode or article number'),
+                  labelText: _names
+                      ? 'Barcode, article number or name'
+                      : 'Barcode number'),
               onChanged: (_) => setState(() {
                     product = null;
                     choices = const [];
@@ -274,6 +296,7 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
                   for (final c in choices)
                     ListTile(
                         contentPadding: EdgeInsets.zero,
+                        leading: ProductPicture(url: c.imageUrl, size: 48),
                         title: Text(c.name),
                         subtitle: Text(
                             c.size == null ? c.shop : '${c.shop} · ${c.size}'),
@@ -289,14 +312,24 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
         ),
         if (p != null && basis != null) ...[
           const SizedBox(height: 24),
-          Text(p.displayName,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 4),
-          Text('${p.shop ?? p.source} · ${p.code}',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            ProductPicture(url: p.imageUrl, size: 80),
+            const SizedBox(width: 16),
+            Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                  Text(p.displayName,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleLarge),
+                  const SizedBox(height: 4),
+                  Text('${p.shop ?? p.source} · ${p.code}',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color:
+                              Theme.of(context).colorScheme.onSurfaceVariant)),
+                ])),
+          ]),
           const SizedBox(height: 12),
           Text(
               'Label per ${fmt(basis.quantity.amount)} ${unit(basis.quantity.unit)}'),
@@ -323,6 +356,47 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
               child: Text(saving ? 'Saving…' : 'Save meal')),
         ]
       ])),
+    );
+  }
+}
+
+/// A product's packshot, on white as the shops show them; a pack icon when
+/// there is none or it will not load (offline, a moved picture).
+class ProductPicture extends StatelessWidget {
+  const ProductPicture({super.key, required this.url, required this.size});
+  final String? url;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final none = ColoredBox(
+        color: scheme.surfaceContainerHighest,
+        child: Icon(Icons.inventory_2_outlined,
+            size: size * 0.45, color: scheme.onSurfaceVariant));
+    final address = url;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(size / 6),
+      child: SizedBox.square(
+        dimension: size,
+        child: address == null
+            ? none
+            : ColoredBox(
+                color: Colors.white,
+                child: Image.network(address,
+                    fit: BoxFit.contain,
+                    cacheWidth:
+                        (size * MediaQuery.devicePixelRatioOf(context)).round(),
+                    semanticLabel: 'Product picture',
+                    errorBuilder: (_, __, ___) => none,
+                    frameBuilder: (_, child, frame, sync) => sync
+                        ? child
+                        : AnimatedOpacity(
+                            opacity: frame == null ? 0 : 1,
+                            duration: Motion.of(context, Motion.medium),
+                            child: child)),
+              ),
+      ),
     );
   }
 }

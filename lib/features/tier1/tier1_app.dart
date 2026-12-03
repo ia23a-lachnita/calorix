@@ -895,7 +895,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
               : const Text(AppConstants.appDisplayName),
           actions: [
             if (tab == 2) IconButton(
-                tooltip: 'Scan or enter barcode',
+                tooltip: 'Scan or find a product',
                 onPressed: _store == null || _error != null || _busy ? null : _openBarcode,
                 icon: const Icon(Icons.qr_code_scanner)),
             IconButton(
