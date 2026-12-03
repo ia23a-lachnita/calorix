@@ -23,9 +23,16 @@ enum ProductLookupStatus {
 /// A product one of several share a number with, to be chosen by name.
 class ProductChoice {
   const ProductChoice(
-      {required this.chain, required this.id, required this.name, this.size});
+      {required this.chain,
+      required this.id,
+      required this.name,
+      this.size,
+      this.imageUrl});
   final String chain, id, name;
   final String? size;
+
+  /// The shop's packshot, loaded from the shop's own image server.
+  final String? imageUrl;
   String get shop => shopName(chain);
 }
 
@@ -42,8 +49,14 @@ abstract class ProductLookup {
   /// Digits only: spaces and the dots of a printed number are dropped first.
   Future<ProductLookupResult> find(String code);
 
-  /// The label of one of several products [find] returned.
+  /// The label of one of several products [find] or [search] returned.
   Future<ProductLookupResult> choose(String code, ProductChoice choice);
+
+  /// Products by name: the shops' own products whose labels can be read.
+  Future<ProductLookupResult> search(String text);
+
+  /// Whether [search] can be asked at all (it needs Swiss Shopping).
+  bool get searchesNames;
 }
 
 /// The digits of a typed barcode or article number, or null.
@@ -112,6 +125,16 @@ class StandardProductLookup implements ProductLookup {
   Future<ProductLookupResult> choose(String code, ProductChoice choice) =>
       _swiss?.label(code, choice) ??
       Future.value(const ProductLookupResult(ProductLookupStatus.unavailable));
+
+  /// Names go to Swiss Shopping only: Open Food Facts' search allows a few
+  /// requests a minute and finds the world's products, not the shelf's.
+  @override
+  bool get searchesNames => _swiss != null;
+
+  @override
+  Future<ProductLookupResult> search(String text) =>
+      _swiss?.search(text) ??
+      Future.value(const ProductLookupResult(ProductLookupStatus.invalid));
 }
 
 typedef SwissTransport = Future<OffResponse> Function(Uri uri,
@@ -136,41 +159,67 @@ class SwissLookup {
     return body['data'];
   }
 
-  Future<ProductLookupResult> find(String code, {required bool gtin}) async {
-    final Map body;
+  /// Swiss Shopping's search answer, or null when it could not be had.
+  Future<Map?> _search(String query, Duration timeout) async {
     try {
       final response = await _transport(base.resolve('/api/search-products'),
-              postJson: jsonEncode({'query': code}))
-          .timeout(const Duration(seconds: 6));
-      if (response.statusCode != 200) {
-        throw HttpException('${response.statusCode}');
-      }
+          postJson: jsonEncode({'query': query})).timeout(timeout);
+      if (response.statusCode != 200) return null;
       final decoded = jsonDecode(utf8.decode(response.body));
-      if (decoded is! Map || decoded['ok'] != true) {
-        throw const FormatException();
-      }
-      body = decoded;
+      return decoded is Map && decoded['ok'] == true ? decoded : null;
     } catch (_) {
+      return null;
+    }
+  }
+
+  static List<ProductChoice> _choices(Map body) => [
+        for (final p in body['data'] is List ? body['data'] as List : const [])
+          if (p is Map &&
+              p['chain'] is String &&
+              p['id'] is String &&
+              p['name'] is String)
+            ProductChoice(
+                chain: p['chain'] as String,
+                id: p['id'] as String,
+                name: _name(p),
+                size: p['size'] is String ? p['size'] as String : null,
+                imageUrl: imageAddress(p['image']))
+      ];
+
+  /// Swiss Shopping publishes labels for these shops' products only (of 95
+  /// results for three searches, 2026-12-03: 91 of Migros' and Coop's had one,
+  /// none of Aldi's, Lidl's, Denner's, Volg's or Otto's).
+  static const _labelled = {'migros', 'coop'};
+
+  Future<ProductLookupResult> search(String text) async {
+    // A name search reaches out to the shops when the catalogue is short.
+    final body = await _search(text.trim(), const Duration(seconds: 12));
+    if (body == null) {
       return const ProductLookupResult(ProductLookupStatus.unavailable);
     }
-    final data = body['data'] is List ? body['data'] as List : const [];
+    final choices = [
+      for (final c in _choices(body))
+        if (_labelled.contains(c.chain) &&
+            RegExp(r'^[0-9]{6,14}$').hasMatch(c.id))
+          c
+    ];
+    return choices.isEmpty
+        ? const ProductLookupResult(ProductLookupStatus.notFound)
+        : ProductLookupResult(ProductLookupStatus.several,
+            choices: choices.take(12).toList());
+  }
+
+  Future<ProductLookupResult> find(String code, {required bool gtin}) async {
+    final body = await _search(code, const Duration(seconds: 6));
+    if (body == null) {
+      return const ProductLookupResult(ProductLookupStatus.unavailable);
+    }
     final match =
         body['metadata'] is Map ? (body['metadata'] as Map)['barcode'] : null;
     final exact = match is Map && match['exactKeys'] is List
         ? (match['exactKeys'] as List).whereType<String>().toList()
         : <String>[];
-    final choices = <ProductChoice>[
-      for (final p in data)
-        if (p is Map &&
-            p['chain'] is String &&
-            p['id'] is String &&
-            p['name'] is String)
-          ProductChoice(
-              chain: p['chain'] as String,
-              id: p['id'] as String,
-              name: _name(p),
-              size: p['size'] is String ? p['size'] as String : null)
-    ];
+    final choices = _choices(body);
     // One article at several shops (Coop and Migros share 4,437 barcodes):
     // the first whose label is published.
     final same = [
@@ -224,6 +273,7 @@ class SwissLookup {
               code: code,
               source: swissSource,
               shop: choice.shop,
+              imageUrl: choice.imageUrl,
               basis: BarcodeNutritionBasis(
                   quantity: BarcodeQuantity(amount: 100, unit: unit),
                   nutrients: Tier1Nutrients(

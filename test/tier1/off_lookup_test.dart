@@ -31,6 +31,8 @@ void main() {
             'product': {
               'code': '5449000131805',
               'product_name': 'Zero',
+              'image_front_small_url':
+                  'https://images.openfoodfacts.org/images/products/544/900/013/1805/front_en.200.jpg',
               'serving_quantity': 330,
               'serving_quantity_unit': 'ml',
               'nutrition': {
@@ -55,6 +57,9 @@ void main() {
     final result = await lookup.lookup(Gtin.parse('5449000131805'));
     expect(result.status, OffLookupStatus.found);
     expect(requested!.path, endsWith('/5449000131805'));
+    expect(requested!.queryParameters['fields'],
+        contains('image_front_small_url'));
+    expect(result.product!.imageUrl, endsWith('/front_en.200.jpg'));
     final product = result.product!;
     expect(product.basis.quantity.unit, BarcodeUnit.ml);
     expect(product.servingQuantity!.amount, 330);
@@ -191,27 +196,98 @@ void main() {
         'g');
     expect(food.basis.nutrients.proteinG, 6.3);
   });
-  test('exposes an explicit manufacturer serving when top-level is absent', () async {
-    final product = {'code':'3017620422003','product_name':'Food','nutrition':{'input_sets':[
-      {'source':'manufacturer','preparation':'as_sold','per':'100g','per_quantity':100,'per_unit':'g','nutrients':{'energy-kcal':{'unit':'kcal','value':539}}},
-      {'source':'manufacturer','preparation':'as_sold','per':'serving','per_quantity':15,'per_unit':'g','nutrients':{'energy-kcal':{'unit':'kcal','value':80}}},
-    ]}};
-    final lookup=OffLookup(transport: (_) async => OffResponse(200,utf8.encode(jsonEncode({'status':'success','result':{'id':'product_found'},'product':product}))));
-    final result=await lookup.lookup(Gtin.parse('3017620422003'));
+  test('exposes an explicit manufacturer serving when top-level is absent',
+      () async {
+    final product = {
+      'code': '3017620422003',
+      'product_name': 'Food',
+      'nutrition': {
+        'input_sets': [
+          {
+            'source': 'manufacturer',
+            'preparation': 'as_sold',
+            'per': '100g',
+            'per_quantity': 100,
+            'per_unit': 'g',
+            'nutrients': {
+              'energy-kcal': {'unit': 'kcal', 'value': 539}
+            }
+          },
+          {
+            'source': 'manufacturer',
+            'preparation': 'as_sold',
+            'per': 'serving',
+            'per_quantity': 15,
+            'per_unit': 'g',
+            'nutrients': {
+              'energy-kcal': {'unit': 'kcal', 'value': 80}
+            }
+          },
+        ]
+      }
+    };
+    final lookup = OffLookup(
+        transport: (_) async => OffResponse(
+            200,
+            utf8.encode(jsonEncode({
+              'status': 'success',
+              'result': {'id': 'product_found'},
+              'product': product
+            }))));
+    final result = await lookup.lookup(Gtin.parse('3017620422003'));
     expect(result.status, OffLookupStatus.found);
     expect(result.product!.basis.quantity.amount, 100);
     expect(result.product!.servingQuantity!.amount, 15);
   });
 
-
   test('two disagreeing manufacturer servings give no serving', () async {
-    final product = {'code':'3017620422003','product_name':'Food','nutrition':{'input_sets':[
-      {'source':'manufacturer','preparation':'as_sold','per':'100g','per_quantity':100,'per_unit':'g','nutrients':{'energy-kcal':{'unit':'kcal','value':539}}},
-      {'source':'manufacturer','preparation':'as_sold','per':'serving','per_quantity':15,'per_unit':'g','nutrients':{'energy-kcal':{'unit':'kcal','value':80}}},
-      {'source':'manufacturer','preparation':'as_sold','per':'serving','per_quantity':30,'per_unit':'g','nutrients':{'energy-kcal':{'unit':'kcal','value':160}}},
-    ]}};
-    final lookup=OffLookup(transport: (_) async => OffResponse(200,utf8.encode(jsonEncode({'status':'success_with_warnings','result':{'id':'product_found'},'product':product}))));
-    final result=await lookup.lookup(Gtin.parse('3017620422003'));
+    final product = {
+      'code': '3017620422003',
+      'product_name': 'Food',
+      'nutrition': {
+        'input_sets': [
+          {
+            'source': 'manufacturer',
+            'preparation': 'as_sold',
+            'per': '100g',
+            'per_quantity': 100,
+            'per_unit': 'g',
+            'nutrients': {
+              'energy-kcal': {'unit': 'kcal', 'value': 539}
+            }
+          },
+          {
+            'source': 'manufacturer',
+            'preparation': 'as_sold',
+            'per': 'serving',
+            'per_quantity': 15,
+            'per_unit': 'g',
+            'nutrients': {
+              'energy-kcal': {'unit': 'kcal', 'value': 80}
+            }
+          },
+          {
+            'source': 'manufacturer',
+            'preparation': 'as_sold',
+            'per': 'serving',
+            'per_quantity': 30,
+            'per_unit': 'g',
+            'nutrients': {
+              'energy-kcal': {'unit': 'kcal', 'value': 160}
+            }
+          },
+        ]
+      }
+    };
+    final lookup = OffLookup(
+        transport: (_) async => OffResponse(
+            200,
+            utf8.encode(jsonEncode({
+              'status': 'success_with_warnings',
+              'result': {'id': 'product_found'},
+              'product': product
+            }))));
+    final result = await lookup.lookup(Gtin.parse('3017620422003'));
     expect(result.status, OffLookupStatus.found);
     expect(result.product!.servingQuantity, isNull);
   });

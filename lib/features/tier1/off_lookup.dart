@@ -109,6 +109,15 @@ class BarcodeNutritionBasis {
 const offSource = 'Open Food Facts';
 const swissSource = 'Swiss Shopping';
 
+/// An image address the app may load: https only.
+String? imageAddress(Object? value) {
+  if (value is! String) return null;
+  final uri = Uri.tryParse(value.trim());
+  return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty
+      ? uri.toString()
+      : null;
+}
+
 class BarcodeProduct {
   BarcodeProduct(
       {required this.name,
@@ -117,7 +126,8 @@ class BarcodeProduct {
       this.source = offSource,
       this.shop,
       this.productQuantity,
-      this.servingQuantity}) {
+      this.servingQuantity,
+      this.imageUrl}) {
     if (name.trim().isEmpty || name.length > 160) {
       throw ArgumentError.value(name, 'name');
     }
@@ -148,6 +158,9 @@ class BarcodeProduct {
   final String? shop;
   final BarcodeQuantity? productQuantity;
   final BarcodeQuantity? servingQuantity;
+
+  /// The pack's picture (the shop's packshot, Open Food Facts' front photo).
+  final String? imageUrl;
   Tier1Nutrients scale(BarcodeQuantity portion) {
     portion.validate();
     if (portion.unit != basis.quantity.unit) {
@@ -164,7 +177,8 @@ class BarcodeProduct {
         'barcode': code,
         'basis': basis.toJson(),
         'productQuantity': productQuantity?.toJson(),
-        'servingQuantity': servingQuantity?.toJson()
+        'servingQuantity': servingQuantity?.toJson(),
+        if (imageUrl != null) 'imageUrl': imageUrl
       };
   factory BarcodeProduct.fromJson(Object? value) {
     try {
@@ -187,7 +201,8 @@ class BarcodeProduct {
               : BarcodeQuantity.fromJson(value['productQuantity']),
           servingQuantity: value['servingQuantity'] == null
               ? null
-              : BarcodeQuantity.fromJson(value['servingQuantity']));
+              : BarcodeQuantity.fromJson(value['servingQuantity']),
+          imageUrl: imageAddress(value['imageUrl']));
     } catch (_) {
       throw const FormatException('Invalid product');
     }
@@ -214,7 +229,7 @@ class OffLookup {
   OffLookup({OffTransport? transport}) : _transport = transport ?? _get;
   final OffTransport _transport;
   static const _fields =
-      'code,product_name,product_quantity,product_quantity_unit,serving_quantity,serving_quantity_unit,nutrition';
+      'code,product_name,product_quantity,product_quantity_unit,serving_quantity,serving_quantity_unit,nutrition,image_front_small_url';
   Future<OffLookupResult> lookup(Gtin gtin) async {
     final uri = Uri.https('world.openfoodfacts.org',
         '/api/v3.6/product/${gtin.digits}', {'fields': _fields});
@@ -385,7 +400,8 @@ class OffLookup {
               basis: basis,
               productQuantity: quantity(product['product_quantity'],
                   product['product_quantity_unit']),
-              servingQuantity: labelServing));
+              servingQuantity: labelServing,
+              imageUrl: imageAddress(product['image_front_small_url'])));
     } catch (_) {
       return const OffLookupResult(OffLookupStatus.malformed);
     }

@@ -12,6 +12,7 @@ const _riceCakes = {
   'brand': 'Alnatura',
   'variant': 'Bio, Rote Beete & Apfel',
   'size': '23.5g',
+  'image': 'https://image.migros.ch/rice.png',
 };
 const _riceLabel = {
   'chain': 'migros',
@@ -148,6 +149,47 @@ void main() {
     // A Coop number (seven digits, no barcode) needs Swiss Shopping.
     expect(
         (await lookup.find('3755652')).status, ProductLookupStatus.unavailable);
+  });
+
+  test('a name lists Migros and Coop products, the others have no labels',
+      () async {
+    final calls = <String>[];
+    final lookup = StandardProductLookup(
+        swiss: _swiss(data: [
+          {'id': 'denner:1023863', 'chain': 'denner', 'name': 'Reiswaffeln'},
+          _riceCakes,
+          {
+            'id': '4287291',
+            'chain': 'coop',
+            'name': 'Reiswaffeln mit Salz',
+            'image': 'http://insecure.example/rice.png'
+          },
+        ], calls: calls),
+        off: _Off(const OffLookupResult(OffLookupStatus.notFound)));
+    expect(lookup.searchesNames, isTrue);
+    final result = await lookup.search(' Reiswaffeln ');
+    expect(calls.single, '/api/search-products {"query":"Reiswaffeln"}');
+    expect(result.status, ProductLookupStatus.several);
+    expect(result.choices.map((c) => '${c.shop} ${c.id} ${c.imageUrl}'), [
+      'Migros 100049700 https://image.migros.ch/rice.png',
+      // Only https pictures are loaded.
+      'Coop 4287291 null'
+    ]);
+    final chosen = await lookup.choose('100049700', result.choices.first);
+    expect(chosen.product!.imageUrl, 'https://image.migros.ch/rice.png');
+    final back = BarcodeProduct.fromJson(
+        jsonDecode(jsonEncode(chosen.product!.toJson())));
+    expect(back.imageUrl, 'https://image.migros.ch/rice.png');
+  });
+
+  test('without Swiss Shopping a name cannot be searched', () async {
+    final lookup = StandardProductLookup(
+        off: _Off(const OffLookupResult(OffLookupStatus.notFound)));
+    if (swissShoppingUrl.isEmpty) expect(lookup.searchesNames, isFalse);
+    expect(
+        (await StandardProductLookup(swiss: _swiss(down: true)).search('Milch'))
+            .status,
+        ProductLookupStatus.unavailable);
   });
 
   test('a held article without a published label says it has none', () async {
