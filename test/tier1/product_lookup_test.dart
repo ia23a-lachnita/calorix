@@ -151,6 +151,31 @@ void main() {
         (await lookup.find('3755652')).status, ProductLookupStatus.unavailable);
   });
 
+  test('a missing OFF barcode does not hide that Swiss Shopping was down',
+      () async {
+    final lookup = StandardProductLookup(
+        swiss: _swiss(down: true),
+        off: _Off(const OffLookupResult(OffLookupStatus.notFound)));
+    expect((await lookup.find('5449000131805')).status,
+        ProductLookupStatus.unavailable);
+  });
+
+  test('a Swiss label needs an unambiguous nutrition unit', () async {
+    for (final per in [null, 'serving']) {
+      final result = await StandardProductLookup(
+              swiss: _swiss(data: [
+                _riceCakes
+              ], exactKeys: [
+                'migros:100049700'
+              ], label: {
+                'nutrition': {'energyKcal': 372, if (per != null) 'per': per}
+              }),
+              off: _Off(const OffLookupResult(OffLookupStatus.notFound)))
+          .find('104238200000');
+      expect(result.status, ProductLookupStatus.noLabel);
+    }
+  });
+
   test('a name lists Migros and Coop products, the others have no labels',
       () async {
     final calls = <String>[];

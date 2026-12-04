@@ -110,8 +110,9 @@ class StandardProductLookup implements ProductLookup {
       OffLookupStatus.found =>
         ProductLookupResult(ProductLookupStatus.found, product: off.product),
       OffLookupStatus.notFound =>
-        // Swiss Shopping held the code but had no label: say so, not "unknown".
-        swiss.status == ProductLookupStatus.noLabel
+        // Preserve a known missing label or an unsearched unavailable source.
+        swiss.status == ProductLookupStatus.noLabel ||
+                swiss.status == ProductLookupStatus.unavailable
             ? swiss
             : const ProductLookupResult(ProductLookupStatus.notFound),
       OffLookupStatus.unavailable =>
@@ -263,7 +264,14 @@ class SwissLookup {
       if (kcal == null) {
         return const ProductLookupResult(ProductLookupStatus.noLabel);
       }
-      final unit = n['per'] == 'ml' ? BarcodeUnit.ml : BarcodeUnit.g;
+      final unit = switch (n['per']) {
+        'g' => BarcodeUnit.g,
+        'ml' => BarcodeUnit.ml,
+        _ => null,
+      };
+      if (unit == null) {
+        return const ProductLookupResult(ProductLookupStatus.noLabel);
+      }
       final pack = _size(choice.size);
       return ProductLookupResult(ProductLookupStatus.found,
           product: BarcodeProduct(

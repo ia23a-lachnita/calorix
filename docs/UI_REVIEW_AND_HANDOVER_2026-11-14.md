@@ -3,6 +3,12 @@
 Rules for any UI work: `/home/agent-runner/projects/_ui-review/RUBRIC.md`. Habits:
 `/home/agent-runner/projects/_ui-review/REASONING_HABITS.md`. Both apply on top of AGENTS.md. They do not replace its gates.
 
+## Status — packaged products (2026-12-04)
+
+The signed Samsung build from `d28d3bd` supports barcode lookup, Migros and Coop product search, and editing a saved serving. Scanning or typing a GTIN can use Open Food Facts. On the Samsung, entering `3017620422003` returned Nutella at 539 kcal per 100 g. A 20 g test meal saved as 108 kcal. After reopening, changing it to 30 g showed 162 kcal. The test entry was removed. [Signed APK](https://github.com/ia23a-lachnita/calorix/actions/runs/47140171875/artifacts/15746075333)
+
+Swiss nutrition now requires the retailer's explicit mass or volume unit. If Swiss Shopping is unreachable and Open Food Facts has no match, the lookup reports the outage. All 23 focused product tests passed.
+
 ## Status — meal reopening and motion (2026-11-27)
 
 The Samsung SM-G780G has the signed arm64 release from `a1f3fa8` (23,990,037 bytes). Its installed APK matched the release checksum and test signer. The recording shows History expanding from week to month, changing the average heading and returning to week. Both periods had empty averages on the phone. The nine History tests cover populated values, intermediate frames and reduced motion. [Test APK](https://github.com/ia23a-lachnita/calorix/actions/runs/45988299459/artifacts/15193463787) · [Verify](https://github.com/ia23a-lachnita/calorix/actions/runs/45988299337)
