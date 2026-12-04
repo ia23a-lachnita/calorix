@@ -13,6 +13,8 @@ Saving a barcode serving keeps its editor open until the local write finishes. A
 
 On the Samsung, the first live barcode scan reported unavailable while Google Play services prepared the scanner. A second attempt opened it. Ravlo now explains how to retry or enter the barcode number when Google reports that the scanner is unavailable. The focused scanner and product-entry tests passed.
 
+The Android gallery picker could save a photo and leave Scan visible. Ravlo now opens that photo once when Scan regains focus. Switching away leaves it available in Today. Four gallery widget tests passed, including returning from the picker while inactive and resuming again after Back.
+
 ## Status — meal reopening and motion (2026-11-27)
 
 The Samsung SM-G780G has the signed arm64 release from `a1f3fa8` (23,990,037 bytes). Its installed APK matched the release checksum and test signer. The recording shows History expanding from week to month, changing the average heading and returning to week. Both periods had empty averages on the phone. The nine History tests cover populated values, intermediate frames and reduced motion. [Test APK](https://github.com/ia23a-lachnita/calorix/actions/runs/45988299459/artifacts/15193463787) · [Verify](https://github.com/ia23a-lachnita/calorix/actions/runs/45988299337)

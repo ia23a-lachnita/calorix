@@ -24,16 +24,76 @@ class _Store extends Tier1MealStore {
 
 class _Gallery extends FakeCameraService implements GalleryRecovery {
   XFile? selection, recovered;
+  Completer<XFile?>? pending;
   @override
   Future<XFile?> recoverGalleryImage() async => recovered;
   @override
   Future<XFile?> pickFromLibrary() async {
     libraryCount++;
+    if (pending != null) return await pending!.future;
     return selection;
   }
 }
 
 void main() {
+  testWidgets('opens a photo saved while inactive on returning to Scan',
+      (tester) async {
+    final camera = _Gallery()..pending = Completer<XFile?>();
+    final store = _Store();
+    await tester.pumpWidget(Tier1App(camera: camera, store: store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Choose from gallery'));
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    camera.pending!.complete(XFile('assets/images/coffee-oatmeal.jpg'));
+    final timeout = Stopwatch()..start();
+    while (store.meals.isEmpty) {
+      if (timeout.elapsed > const Duration(seconds: 20)) {
+        throw TimeoutException('gallery save');
+      }
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 3)));
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('Save meal'), findsNothing);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('Save meal'), findsOneWidget);
+    expect(store.meals.single.cloudConsent, isFalse);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('Save meal'), findsNothing);
+  });
+  testWidgets('a late gallery result does not open over another tab',
+      (tester) async {
+    final camera = _Gallery()..pending = Completer<XFile?>();
+    final store = _Store();
+    await tester.pumpWidget(Tier1App(camera: camera, store: store));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Choose from gallery'));
+    await tester.pump();
+    await tester.tap(find.text('History').last);
+    await tester.pumpAndSettle();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    camera.pending!.complete(XFile('assets/images/coffee-oatmeal.jpg'));
+    final timeout = Stopwatch()..start();
+    while (store.meals.isEmpty) {
+      if (timeout.elapsed > const Duration(seconds: 20)) {
+        throw TimeoutException('gallery save');
+      }
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 3)));
+    }
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('Save meal'), findsNothing);
+    expect(store.meals.single.cloudConsent, isFalse);
+  });
   testWidgets(
       'recovery saves the picked file locally and never dispatches analysis',
       (tester) async {

@@ -130,6 +130,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
   int _tab = 2;
   bool _busy = false;
   bool _openingMeal = false;
+  Tier1Meal? _pendingGalleryMeal;
   bool _barcodeOpen = false;
   bool _initializing = true;
   bool _startupPermissionChecked = false;
@@ -259,6 +260,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
     }
     if (state == AppLifecycleState.resumed) {
       unawaited(_prepareCamera());
+      _openPendingGalleryMeal();
     } else if (_camera is CameraLifecycleService) {
       unawaited((_camera as CameraLifecycleService).pause());
     }
@@ -280,6 +282,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
       {int? captureTick,
       bool startEstimate = false,
       bool Function()? allowInitialEstimate,
+      bool Function()? allowRoute,
       _CaptureFlight? captureFlight}) async {
     if (_openingMeal || _store == null || _error != null) return;
     _openingMeal = true;
@@ -288,6 +291,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
           captureTick: captureTick,
           startEstimate: startEstimate,
           allowInitialEstimate: allowInitialEstimate,
+          allowRoute: allowRoute,
           captureFlight: captureFlight);
     } finally {
       _openingMeal = false;
@@ -298,6 +302,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
       {int? captureTick,
       bool startEstimate = false,
       bool Function()? allowInitialEstimate,
+      bool Function()? allowRoute,
       _CaptureFlight? captureFlight}) async {
     if (_store == null || _error != null) return;
     var openedMeal = meal;
@@ -321,6 +326,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
         return;
       }
     }
+    if (allowRoute != null && !allowRoute()) return;
     // Coming from the camera, move to Today while the editor covers the
     // screen, so closing it reveals the result instead of the camera.
     final fromScan = _tab == 2;
@@ -411,6 +417,29 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
     }
   }
 
+  void _openPendingGalleryMeal() {
+    final meal = _pendingGalleryMeal;
+    if (meal == null || !mounted || !_isForeground) return;
+    _pendingGalleryMeal = null;
+    if (_tab != 2 || ModalRoute.isCurrentOf(context) != true || _openingMeal) {
+      return;
+    }
+    unawaited(_open(meal, allowRoute: () {
+      if (!mounted || _tab != 2 || ModalRoute.isCurrentOf(context) != true) {
+        return false;
+      }
+      if (!_isForeground) {
+        _pendingGalleryMeal = meal;
+        return false;
+      }
+      return true;
+    }).whenComplete(() {
+      if (mounted && _pendingGalleryMeal != null && _isForeground) {
+        _openPendingGalleryMeal();
+      }
+    }));
+  }
+
   Future<void> _importGallery({bool recover = false}) async {
     if (!mounted || _busy || _store == null || _error != null) return;
     setState(() => _busy = true);
@@ -444,11 +473,9 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
         rethrow;
       }
       await _refresh();
-      if (mounted &&
-          _isForeground &&
-          _tab == 2 &&
-          ModalRoute.isCurrentOf(context) == true) {
-        await _open(_meals.firstWhere((m) => m.id == id));
+      if (mounted && _tab == 2 && ModalRoute.isCurrentOf(context) == true) {
+        _pendingGalleryMeal = _meals.firstWhere((m) => m.id == id);
+        _openPendingGalleryMeal();
       }
     } catch (_) {
       if (mounted) {
