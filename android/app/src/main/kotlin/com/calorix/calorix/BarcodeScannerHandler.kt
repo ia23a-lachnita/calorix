@@ -50,6 +50,8 @@ class BarcodeScannerHandler(private val activity: Activity, messenger: BinaryMes
                             if ((error is MlKitException && error.errorCode == MlKitException.CODE_SCANNER_CANCELLED) ||
                                 (error is ApiException && error.statusCode == CommonStatusCodes.CANCELED)) {
                                 finish(null)
+                            } else if (error is MlKitException && error.errorCode == MlKitException.CODE_SCANNER_UNAVAILABLE) {
+                                finishError("scanner_module_unavailable", "Barcode scanner is not ready.")
                             } else {
                                 finishError("scanner_unavailable", "Barcode scanner unavailable. Enter the code instead.")
                             }

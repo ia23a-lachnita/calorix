@@ -109,6 +109,12 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
       code.text = result;
       setState(() => busy = false);
       await lookup();
+    } on PlatformException catch (error) {
+      if (mounted) {
+        setState(() => message = error.code == 'scanner_module_unavailable'
+            ? 'Scanner is not ready. Check your connection and try Scan barcode again, or enter the number below.'
+            : 'Scanner unavailable. Enter the barcode below.');
+      }
     } catch (_) {
       if (mounted) {
         setState(

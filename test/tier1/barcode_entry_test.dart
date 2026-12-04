@@ -8,6 +8,7 @@ import 'package:calorix/features/tier1/barcode_scanner.dart';
 import 'package:calorix/features/tier1/off_lookup.dart';
 import 'package:calorix/features/tier1/product_lookup.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../scan/support/fake_camera_service.dart';
 
@@ -288,6 +289,28 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(returned, true);
+  });
+
+  testWidgets('scanner module unavailable offers retry and manual entry',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+        home: BarcodeEntry(
+            store: _Store(),
+            now: () => DateTime(2026),
+            lookup: _Lookup(),
+            scan: () async =>
+                throw PlatformException(code: 'scanner_module_unavailable'))));
+    await tester.tap(find.text('Scan barcode'));
+    await tester.pumpAndSettle();
+    expect(
+        find.text(
+            'Scanner is not ready. Check your connection and try Scan barcode again, or enter the number below.'),
+        findsOneWidget);
+    expect(find.text('Scan barcode'), findsOneWidget);
+    expect(find.text('Add manually'), findsOneWidget);
   });
 
   testWidgets('a small pack is prefilled whole and its name drops the code',

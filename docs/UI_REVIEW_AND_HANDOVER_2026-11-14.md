@@ -11,6 +11,8 @@ Swiss nutrition now requires the retailer's explicit mass or volume unit. If Swi
 
 Saving a barcode serving keeps its editor open until the local write finishes. A successful write refreshes the caller. After a failed write, the user can retry or go back. Widget tests exercised both Android Back and the toolbar arrow during a delayed save.
 
+On the Samsung, the first live barcode scan reported unavailable while Google Play services prepared the scanner. A second attempt opened it. Ravlo now explains how to retry or enter the barcode number when Google reports that the scanner is unavailable. The focused scanner and product-entry tests passed.
+
 ## Status — meal reopening and motion (2026-11-27)
 
 The Samsung SM-G780G has the signed arm64 release from `a1f3fa8` (23,990,037 bytes). Its installed APK matched the release checksum and test signer. The recording shows History expanding from week to month, changing the average heading and returning to week. Both periods had empty averages on the phone. The nine History tests cover populated values, intermediate frames and reduced motion. [Test APK](https://github.com/ia23a-lachnita/calorix/actions/runs/45988299459/artifacts/15193463787) · [Verify](https://github.com/ia23a-lachnita/calorix/actions/runs/45988299337)
