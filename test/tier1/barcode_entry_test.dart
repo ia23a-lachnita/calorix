@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:calorix/features/tier1/local_meal_store.dart';
 import 'package:calorix/features/tier1/local_meal.dart';
@@ -30,6 +31,15 @@ class _Store extends Tier1MealStore {
     if (index < 0) return false;
     records[index] = meal.withRevision(revision + 1);
     return true;
+  }
+}
+
+class _DelayedStore extends _Store {
+  final gate = Completer<void>();
+  @override
+  Future<void> save(Tier1Meal meal) async {
+    await gate.future;
+    return super.save(meal);
   }
 }
 
@@ -193,6 +203,93 @@ void main() {
     expect(store.records.single.served!.kcal, 400);
     expect(store.records.single.revision, 2);
   });
+  testWidgets('Back waits for a pending save and the caller receives success',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final store = _DelayedStore();
+    Object? result;
+    await tester.pumpWidget(MaterialApp(
+        home: Builder(
+            builder: (context) => Scaffold(
+                body: TextButton(
+                    onPressed: () async {
+                      result = await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => BarcodeEntry(
+                                  store: store,
+                                  now: () => DateTime(2026),
+                                  lookup: _Lookup())));
+                    },
+                    child: const Text('Open'))))));
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.widgetWithText(TextField, 'Barcode number'), '4006381333931');
+    await tester.tap(find.text('Find product'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save meal'));
+    await tester.tap(find.text('Save meal'));
+    await tester.pump();
+    await tester.tap(find.byType(BackButton));
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Saving…'), findsOneWidget);
+    expect(result, isNull);
+    store.gate.complete();
+    await tester.pumpAndSettle();
+    expect(result, true);
+    expect(store.records, hasLength(1));
+  });
+
+  testWidgets(
+      'a failed pending save restores Back and leaves history unchanged',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final store = _DelayedStore();
+    var returned = false;
+    await tester.pumpWidget(MaterialApp(
+        home: Builder(
+            builder: (context) => Scaffold(
+                body: TextButton(
+                    onPressed: () async {
+                      await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => BarcodeEntry(
+                                  store: store,
+                                  now: () => DateTime(2026),
+                                  lookup: _Lookup())));
+                      returned = true;
+                    },
+                    child: const Text('Open'))))));
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.widgetWithText(TextField, 'Barcode number'), '4006381333931');
+    await tester.tap(find.text('Find product'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save meal'));
+    await tester.tap(find.text('Save meal'));
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(returned, false);
+    store.gate.completeError(StateError('failed'));
+    await tester.pumpAndSettle();
+    expect(find.text('Could not save. Existing history was preserved.'),
+        findsOneWidget);
+    expect(store.records, isEmpty);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(returned, true);
+  });
+
   testWidgets('a small pack is prefilled whole and its name drops the code',
       (tester) async {
     tester.view.physicalSize = const Size(360, 800);

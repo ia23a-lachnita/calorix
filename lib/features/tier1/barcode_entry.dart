@@ -207,7 +207,11 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
       saving = true;
       message = null;
     });
+    var popped = false;
     try {
+      // Let the back guard take effect before beginning the local write.
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
       final old = widget.meal;
       final base = old ??
           Tier1Meal(
@@ -222,14 +226,17 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
         }
         return;
       }
-      if (mounted) Navigator.pop(context, true);
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        popped = true;
+        Navigator.pop(context, true);
+      }
     } catch (_) {
       if (mounted) {
         setState(
             () => message = 'Could not save. Existing history was preserved.');
       }
     } finally {
-      if (mounted) {
+      if (mounted && !popped) {
         setState(() {
           busy = false;
           saving = false;
@@ -249,7 +256,9 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
     final p = product, q = quantity;
     final total = p != null && q != null ? p.scale(q) : null;
     final basis = p?.basis;
-    return Scaffold(
+    return PopScope<Object?>(
+      canPop: !saving,
+      child: Scaffold(
       appBar: AppBar(title: Text(_entry ? 'Add product' : 'Edit serving')),
       body: SafeArea(
           child: ListView(padding: const EdgeInsets.all(20), children: [
@@ -356,7 +365,7 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
               child: Text(saving ? 'Saving…' : 'Save meal')),
         ]
       ])),
-    );
+    ));
   }
 }
 
