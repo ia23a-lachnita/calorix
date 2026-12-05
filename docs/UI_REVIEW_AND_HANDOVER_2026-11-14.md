@@ -3,6 +3,14 @@
 Rules for any UI work: `/home/agent-runner/projects/_ui-review/RUBRIC.md`. Habits:
 `/home/agent-runner/projects/_ui-review/REASONING_HABITS.md`. Both apply on top of AGENTS.md. They do not replace its gates.
 
+## Status — signed packaged-product APK (2026-12-05)
+
+The Samsung SM-G780G opened the meal editor directly after choosing a test PNG in Android’s file picker. The editor showed the whole barcode, its digits `5449000131805`, and **Use its label**. Back returned to Today after a single opening. The test meal and PNG were removed. Photo analysis was never requested. This repeats the gallery path that previously left Scan visible.
+
+Release `5dd20e6` includes the gallery fix, barcode save guard (`043762f`), scanner retry guidance (`a9ba70f`) and explicit label units (`f65fef8`). The installed APK matched the signed, 24,558,268-byte arm64 artifact. Flutter passed 1,249 tests locally with one skip. Tier 1 analysis found no issues. Python 3.12 ran 282 tests with four optional ONNX/Torch skips. Both CI verification jobs passed. [Signed APK](https://github.com/ia23a-lachnita/calorix/actions/runs/47413126262/artifacts/15883437772) · [Build and verification](https://github.com/ia23a-lachnita/calorix/actions/runs/47413126262)
+
+Earlier Samsung label checks found Migros Coca-Cola Zero per 100 mL from the imported barcode and You Skyr Nature at 61 kcal per 100 g from product search. The live scanner opened and could be cancelled. Optical decoding was exercised with the gallery image.
+
 ## Status — packaged products (2026-12-04)
 
 The signed Samsung build from `d28d3bd` supports barcode lookup, Migros and Coop product search, and editing a saved serving. Scanning or typing a GTIN can use Open Food Facts. On the Samsung, entering `3017620422003` returned Nutella at 539 kcal per 100 g. A 20 g test meal saved as 108 kcal. After reopening, changing it to 30 g showed 162 kcal. The test entry was removed. [Signed APK](https://github.com/ia23a-lachnita/calorix/actions/runs/47140171875/artifacts/15746075333)

@@ -1,6 +1,10 @@
-## Current work — signed Android release (2026-11-27)
+## Current work — packaged products (2026-12-05)
 
-The current test APK is built from `a1f3fa8`. This release includes meal reopening during analysis, larger macro rings, the shutter-to-preview photo transition and week/month motion in History. Both CI workflows passed. The device checks and download are in the [November 27 status](UI_REVIEW_AND_HANDOVER_2026-11-14.md#status--meal-reopening-and-motion-2026-11-27).
+Signed build `5dd20e6` opens an imported barcode photo directly in the editor on the Samsung. The product flow uses the label’s mass or volume basis, saves a serving locally, and lets the user edit it later. [Device checks and signed APK](UI_REVIEW_AND_HANDOVER_2026-11-14.md#status--signed-packaged-product-apk-2026-12-05)
+
+## Previous signed Android release (2026-11-27)
+
+The November 27 test APK was built from `a1f3fa8`. This release includes meal reopening during analysis, larger macro rings, the shutter-to-preview photo transition and week/month motion in History. Both CI workflows passed. The device checks and download are in the [November 27 status](UI_REVIEW_AND_HANDOVER_2026-11-14.md#status--meal-reopening-and-motion-2026-11-27).
 
 ### Previous Samsung acceptance (2026-11-25)
 
