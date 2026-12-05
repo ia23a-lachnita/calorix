@@ -1,4 +1,10 @@
-## Current work — packaged products (2026-12-05)
+## Current work — meal correction proposals (2026-12-05)
+
+The owner approved implementing and deploying the correction callable and testing it on the Samsung. The proposed flow sends the user's instruction and the current names and gram amounts of up to 20 meal components. Ravlo previews a change to the saved meal, calculates nutrition on the phone and applies all changes together after confirmation. Undo uses a revision check to preserve subsequent edits.
+
+The Samsung baseline on signed release `a4f4ee6` used the bundled chicken bowl image. The existing estimator returned 581 kcal across rice, chicken and broccoli. Keeping just the 180 g chicken should produce 297 kcal. The initial architecture review on the primary 3.8 route returned empty output. The 3.7 fallback completed with agreement and no must-fix findings.
+
+## Previous work — packaged products (2026-12-05)
 
 Signed build `5dd20e6` opens an imported barcode photo directly in the editor on the Samsung. The product flow uses the label’s mass or volume basis, saves a serving locally, and lets the user edit it later. [Device checks and signed APK](UI_REVIEW_AND_HANDOVER_2026-11-14.md#status--signed-packaged-product-apk-2026-12-05)
 

@@ -173,3 +173,17 @@ export const analyzeTier1Meal = onCall(
     return createTier1Handler()(request);
   },
 );
+
+/** Opt-in correction proposals only; no stored meal or database writes. */
+let tier1CorrectionHandler:
+  | Promise<ReturnType<typeof import('./tier1-correction').createTier1CorrectionHandler>>
+  | undefined;
+export const proposeTier1Correction = onCall(
+  {region: LOCATION, memory: '512MiB', timeoutSeconds: 60, maxInstances: 2, concurrency: 1},
+  async request => {
+    tier1CorrectionHandler ??= import('./tier1-correction').then(
+      ({createTier1CorrectionHandler}) => createTier1CorrectionHandler(),
+    );
+    return (await tier1CorrectionHandler)(request);
+  },
+);
