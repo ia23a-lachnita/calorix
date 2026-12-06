@@ -7,6 +7,8 @@ Rules for any UI work: `/home/agent-runner/projects/_ui-review/RUBRIC.md`. Habit
 
 The new `proposeTier1Correction` callable accepts an authenticated user's instruction and the current names and gram amounts of up to 20 foods. Its response contains proposed gram changes for existing foods. The phone calculates the new nutrition totals. The Functions build and 34 focused tests passed, including consent, rate limiting, malformed proposals, redacted failure references and the existing photo handler.
 
+In a saved meal with recognized foods, **Describe a correction** sends the instruction and current food quantities on confirmation. The preview shows the previous and proposed servings and calorie total. Apply saves the changes together. Undo restores the prior meal, including its consumption setting. If another edit was saved in the meantime, Ravlo asks the user to reopen the meal. The Android client passed implementation review following a platform-response decoding change.
+
 ## Status — signed packaged-product APK (2026-12-05)
 
 The Samsung SM-G780G opened the meal editor directly after choosing a test PNG in Android’s file picker. The editor showed the whole barcode, its digits `5449000131805`, and **Use its label**. Back returned to Today after a single opening. The test meal and PNG were removed. Photo analysis was never requested. This repeats the gallery path that previously left Scan visible.

@@ -75,7 +75,7 @@ class PilotAiScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 12),
                     const Text(
-                        'Natural-language corrections are coming later.'),
+                        'Open an estimated meal and choose Describe a correction.'),
                     const SizedBox(height: 20),
                     FilledButton.icon(
                       onPressed: onScan,

@@ -1,3 +1,4 @@
+import 'natural_correction.dart';
 import 'barcode_entry.dart';
 import 'barcode_scanner.dart' show photoBarcodeReader;
 import 'dart:async';
@@ -66,6 +67,7 @@ class Tier1App extends StatelessWidget {
       this.store,
       this.camera,
       this.cloud,
+      this.correction,
       this.initializeCloud,
       this.clock,
       this.workflow,
@@ -74,6 +76,7 @@ class Tier1App extends StatelessWidget {
   final Clock? clock;
   final CameraService? camera;
   final Tier1Cloud? cloud;
+  final Tier1CorrectionService? correction;
   final Future<void> Function()? initializeCloud;
   final WorkflowSink? workflow;
   final int Function()? elapsedMilliseconds;
@@ -91,6 +94,7 @@ class Tier1App extends StatelessWidget {
               clock: clock ?? RealClock(),
               workflow: workflow,
               elapsedMilliseconds: elapsedMilliseconds,
+              correction: correction ?? (initializeCloud == null ? null : FirebaseTier1CorrectionService(initializeCloud!)),
               cloud: cloud ??
                   (initializeCloud == null
                       ? null
@@ -102,6 +106,7 @@ class _Tier1Home extends StatefulWidget {
       {this.store,
       this.camera,
       this.cloud,
+      this.correction,
       this.workflow,
       this.elapsedMilliseconds,
       required this.clock});
@@ -109,6 +114,7 @@ class _Tier1Home extends StatefulWidget {
   final Clock clock;
   final CameraService? camera;
   final Tier1Cloud? cloud;
+  final Tier1CorrectionService? correction;
   final WorkflowSink? workflow;
   final int Function()? elapsedMilliseconds;
   @override
@@ -336,6 +342,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
             store: _store!,
             targets: _targets,
             cloud: widget.cloud,
+            correction: widget.correction,
             clock: widget.clock,
             workflow: _workflow!,
             elapsedMilliseconds: _ticks,
@@ -1226,6 +1233,7 @@ class _MealEditor extends StatefulWidget {
       required this.store,
       required this.targets,
       this.cloud,
+      this.correction,
       required this.clock,
       required this.workflow,
       required this.elapsedMilliseconds,
@@ -1239,6 +1247,7 @@ class _MealEditor extends StatefulWidget {
   final Tier1MealStore store;
   final Tier1Targets targets;
   final Tier1Cloud? cloud;
+  final Tier1CorrectionService? correction;
   final WorkflowSink workflow;
   final int Function() elapsedMilliseconds;
   final int? captureTick;
@@ -2204,6 +2213,15 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _describeCorrection() async {
+    if (_busy || _dirty || !_meal.canCorrectPortions || widget.correction == null || _meal.revision == 0) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) =>
+        Tier1CorrectionScreen(meal: _meal, store: widget.store,
+            service: widget.correction!, now: widget.clock.now)));
+    if (!mounted) return;
+    await _reloadAfterLabel();
   }
 
   Future<void> _food(int index) async {
@@ -3205,6 +3223,8 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                               style: Theme.of(context).textTheme.titleMedium,
                             ),
                             const SizedBox(height: 4),
+                            if (canCorrect && widget.correction != null && _meal.revision > 0)
+                              TextButton(onPressed: _busy || _dirty ? null : _describeCorrection, child: const Text('Describe a correction')),
                             for (
                               var index = 0;
                               index <

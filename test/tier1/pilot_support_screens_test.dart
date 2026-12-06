@@ -9,7 +9,8 @@ void main() {
     await tester.pumpWidget(MaterialApp(
         home: PilotAiScreen(
             meals: const [], onScan: () => scans++, onOpenMeal: (_) {})));
-    expect(find.text('Natural-language corrections are coming later.'),
+    expect(
+        find.text('Open an estimated meal and choose Describe a correction.'),
         findsOneWidget);
     await tester.ensureVisible(find.text('Scan a meal'));
     await tester.pumpAndSettle();
