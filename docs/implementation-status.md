@@ -1,4 +1,8 @@
-## Current work — meal correction proposals (2026-12-05)
+## Current release — meal corrections (2026-12-06)
+
+Server commit `49a4782` deployed only `proposeTier1Correction` in us-central1. An unauthenticated request returned HTTP 401 and the returned reference matched the redacted log event. `analyzeTier1Meal` retained its earlier revision. Client commit `caebea2` passed Verify and the signed APK workflow. The [release record](UI_REVIEW_AND_HANDOVER_2026-11-14.md#status--natural-language-corrections-2026-12-05) includes the signed download and Samsung checks.
+
+## Implementation notes — meal correction proposals (2026-12-05)
 
 The owner approved implementing and deploying the correction callable and testing it on the Samsung. The proposed flow sends the user's instruction and the current names and gram amounts of up to 20 meal components. Ravlo previews a change to the saved meal, calculates nutrition on the phone and applies all changes together after confirmation. Undo uses a revision check to preserve subsequent edits.
 
