@@ -3,6 +3,14 @@
 Rules for any UI work: `/home/agent-runner/projects/_ui-review/RUBRIC.md`. Habits:
 `/home/agent-runner/projects/_ui-review/REASONING_HABITS.md`. Both apply on top of AGENTS.md. They do not replace its gates.
 
+## Status — scanner, measurements and background estimates (2026-12-11)
+
+The Samsung Ravlo photo importer and Swiss Shopping's PWA photo importer both decoded EAN-13 `5449000131805` from the same PNG. The PWA check used Chromium's ZXing-WASM fallback. Live-camera speed and difficult-code detection remain unbenchmarked. Ravlo looks up packaged nutrition by product identifier. The active meal-analysis response contains no verified transcription of a printed nutrition table or positions for individual foods.
+
+The owner reports taking measurements. Tier 1 keeps meal edits and entered reference weights on the device. Its photo callable returns an estimate without writing a meal document. History's **Export measurements** copies workflow diagnostics; **Export meal** can save a ZIP containing the original estimate and local portion edits. The local profile on the shared Samsung showed zero meals after the disposable test meal was removed. Which installation or export holds the owner's measured breakfast remains open.
+
+On the signed Samsung build, pressing Home during an estimate and reopening Ravlo showed the saved result. On a separate attempt, Android terminated the background app and its process was confirmed gone. Reopening the meal then showed the interrupted-estimate warning. The tester did not resend the photo. No ready notification was observed. Notifications were disabled for Ravlo on that handset, and the Tier 1 startup path bypasses the legacy notification registration. The in-flight reopen and cold-reopen widget tests also passed.
+
 ## Status — natural-language corrections (2026-12-05)
 
 On the Samsung, the signed release from `caebea2` sent “I only ate the chicken” for the test bowl. The live preview kept 180 g of chicken, changed 200 g of rice and 85 g of broccoli to zero, and showed 580.8 → 297 kcal. Apply displayed “Correction saved.” Undo displayed “Correction undone.” Reopening the meal showed the original 581 kcal. The screenshots cover all four states. Undo is available while the correction screen is open. On December 11, the installed APK still matched the signed artifact. The test meal, its private photo and the verified test image in Downloads were removed.
