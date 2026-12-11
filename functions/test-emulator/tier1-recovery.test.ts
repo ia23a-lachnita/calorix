@@ -1,0 +1,88 @@
+import { randomUUID } from 'node:crypto';
+import { initializeApp } from 'firebase-admin/app';
+import { getFirestore } from 'firebase-admin/firestore';
+import { expect, it, vi } from 'vitest';
+import { estimateA0 } from '../src/tier1-analysis';
+import { createRecoveryHandler, purgeExpired } from '../src/tier1-recovery';
+
+const host = process.env.FIRESTORE_EMULATOR_HOST;
+if (!host) throw new Error('Firestore emulator required');
+const db = getFirestore(initializeApp({projectId: process.env.GCLOUD_PROJECT || 'demo-ravlo'}, 'recovery'));
+db.settings({host, ssl:false});
+const auth = {uid:randomUUID()};
+const imageBase64 = Buffer.from([255,216,255,224,0,2,255,217]).toString('base64');
+const request = () => {
+  const attemptId = randomUUID();
+  return {
+    submit:{auth,data:{attemptId,action:'submit',cloudConsent:'tier1-v1',imageBase64}},
+    status:{auth,data:{attemptId,action:'status'}},
+  };
+};
+
+it('requires sign-in, a random attempt ID, consent and a JPEG before claiming work', async () => {
+  const infer = vi.fn();
+  const handle = createRecoveryHandler(db, infer);
+  const {submit,status} = request();
+  await expect(handle({...status,auth:null})).rejects.toMatchObject({code:'unauthenticated'});
+  await expect(handle({auth,data:{...submit.data,attemptId:'../bad'}})).rejects.toMatchObject({code:'invalid-argument'});
+  await expect(handle({auth,data:{...submit.data,cloudConsent:null}})).rejects.toMatchObject({code:'permission-denied'});
+  await expect(handle({auth,data:{...submit.data,imageBase64:'bad'}})).rejects.toMatchObject({code:'invalid-argument'});
+  expect(await handle(status)).toEqual({state:'missing'});
+  expect(infer).not.toHaveBeenCalled();
+});
+
+it('recovers a lost response for its owner only and never runs duplicate inference', async () => {
+  const estimate = estimateA0(['usda:171413']);
+  let release!: () => void;
+  const wait = new Promise<void>(resolve => {release = resolve;});
+  const infer = vi.fn(async () => {await wait; return estimate;});
+  let now = Date.now();
+  const handle = createRecoveryHandler(db, infer, () => now);
+  const {submit,status} = request();
+  const calls = [handle(submit),handle(submit)];
+  expect(await Promise.race(calls)).toEqual({state:'processing'});
+  expect(await handle(status)).toEqual({state:'processing'});
+  release();
+  await Promise.all(calls);
+  expect(await handle({...status,auth:{uid:randomUUID()}})).toEqual({state:'missing'});
+  expect(await handle(status)).toEqual({state:'ready',estimate});
+  expect(await handle(submit)).toEqual({state:'ready',estimate});
+  expect(infer).toHaveBeenCalledTimes(1);
+  const docs = await db.collection('tier1Recovery').get();
+  expect(docs.empty).toBe(false);
+  expect(JSON.stringify(docs.docs.map(d=>d.data()))).not.toContain(imageBase64);
+  now += 86400000;
+  expect(await handle(status)).toEqual({state:'expired'});
+  await purgeExpired(db,now);
+  expect(await handle(status)).toEqual({state:'missing'});
+});
+
+it('redacts provider failures and never retries an accepted attempt', async () => {
+  const infer = vi.fn(async () => {throw new Error('sensitive');});
+  const handle = createRecoveryHandler(db,infer);
+  const {submit,status} = request();
+  expect(await handle(submit)).toMatchObject({state:'failed'});
+  expect(JSON.stringify(await handle(status))).not.toContain('sensitive');
+  expect(await handle(submit)).toMatchObject({state:'failed'});
+  expect(infer).toHaveBeenCalledTimes(1);
+});
+
+it('expires an abandoned claim without a second inference', async () => {
+  let now = Date.now();
+  const {submit,status} = request();
+  let release!: () => void;
+  const wait = new Promise<void>(resolve => {release = resolve;});
+  const infer = vi.fn(async () => {await wait; return estimateA0(['usda:171413']);});
+  const handle = createRecoveryHandler(db,infer,()=>now);
+  const running = handle(submit);
+  try {
+    await vi.waitFor(() => expect(infer).toHaveBeenCalledTimes(1), {timeout: 10000});
+    now += 120000;
+    expect(await handle(status)).toEqual({state:'failed'});
+    expect(await handle(submit)).toEqual({state:'failed'});
+    expect(infer).toHaveBeenCalledTimes(1);
+  } finally {
+    release();
+    await running;
+  }
+});

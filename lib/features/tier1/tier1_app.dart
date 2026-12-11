@@ -1,3 +1,4 @@
+import 'estimate_recovery.dart';
 import 'natural_correction.dart';
 import 'barcode_entry.dart';
 import 'barcode_scanner.dart' show photoBarcodeReader;
@@ -182,6 +183,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
               : const NoopWorkflowSink());
       await _refresh();
       if (mounted) {
+        _recoverSavedEstimates();
         setState(() => _initializing = false);
       }
     } catch (_) {
@@ -257,6 +259,17 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
     if (mounted) setState(() => _meals = records);
   }
 
+  void _recoverSavedEstimates() {
+    final cloud = widget.cloud;
+    final store = _store;
+    if (cloud is! RecoveryCloud || store == null) return;
+    for (final meal in _meals) {
+      if (meal.attempt == null || MealAnalysisOperations.active(store, meal.id) != null) continue;
+      final operation = recoverEstimate(store, meal, cloud, widget.clock.now);
+      unawaited(_refreshAfterAnalysis(store, operation));
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
@@ -266,6 +279,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
     }
     if (state == AppLifecycleState.resumed) {
       unawaited(_prepareCamera());
+      if (!_openingMeal) _recoverSavedEstimates();
       _openPendingGalleryMeal();
     } else if (_camera is CameraLifecycleService) {
       unawaited((_camera as CameraLifecycleService).pause());
@@ -1319,8 +1333,10 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
       final previous = MealAnalysisOperations.recentOutcome(
           widget.store, _meal.id, _meal.revision);
       _message = previous?.message ??
-          (_meal.analysisPending
-              ? 'A previous estimate was interrupted. The request may have completed remotely; retrying sends this photo again.'
+          (_meal.attempt != null
+              ? EstimateWaiting.message
+              : _meal.analysisPending
+              ? 'This older estimate has no saved request ID. You can send the photo again if needed.'
               : null);
     }
     if (widget.startEstimate || widget.captureFlight != null) {
@@ -1508,6 +1524,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
     _foreground = state == AppLifecycleState.resumed;
     _meter.setForeground(_foreground && !_exporting);
     if (_foreground) {
+      if (_meal.attempt != null && !_busy && !_dirty) _checkEstimate();
       _scheduleResultFrame();
     } else if (_captureHeroActive) {
       widget.onCaptureFlightCancelled?.call();
@@ -1746,8 +1763,19 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
     }
   }
 
+  void _checkEstimate() {
+    final cloud = widget.cloud;
+    if (cloud is! RecoveryCloud) return;
+    final operation = recoverEstimate(widget.store, _meal, cloud, widget.clock.now);
+    setState(() => _joinAnalysis(operation));
+  }
+
   Future<void> _estimate() async {
     if (!mounted || _busy || _dirty || _meal.photoPath == null) return;
+    if (_meal.attempt != null && widget.cloud is RecoveryCloud) {
+      _checkEstimate();
+      return;
+    }
     final alreadyRunning =
         MealAnalysisOperations.active(widget.store, _meal.id);
     if (alreadyRunning != null) {
@@ -1759,7 +1787,10 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
         context: context,
         builder: (context) => AlertDialog(
                 title: const Text('Send this photo for analysis?'),
-                content: const Text(
+                scrollable: true,
+                content: widget.cloud is RecoveryCloud
+                    ? const Text('Ravlo sends this photo without metadata to Google Cloud in the United States. You can close the app. If the upload fails, Ravlo may retry for 10 minutes. Your private estimate is available for 24 hours, then queued for deletion. Google may retain requests under its terms. Your meal and original photo stay on this phone.')
+                    : const Text(
                     'This photo will be sent to Google Cloud in the United States for an approximate food estimate. Photo metadata is removed before sending. Google may cache or retain requests under its service terms. The app keeps your meal and photo on this phone. You can continue with manual entry instead.'),
                 actions: [
                   TextButton(
@@ -1849,8 +1880,14 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
       }
     }
     try {
-      final preflightMeal =
-          openingMeal.withConsent().withAnalysisPending();
+      var preflightMeal = openingMeal.withConsent().withAnalysisPending();
+      if (cloud is RecoveryCloud) {
+        localWrite = false;
+        final owner = await cloud.owner(signIn: true);
+        localWrite = true;
+        preflightMeal = preflightMeal.withAttempt(PhotoAttempt.create(
+            owner, clock.now(), openingMeal.revision + 1));
+      }
       if (openingMeal.revision == 0) {
         await store.save(preflightMeal);
         attemptMarked = true;
@@ -1897,7 +1934,10 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
       if (canAnalyze) {
         localWrite = false;
         if (cloud == null) throw StateError('Cloud unavailable');
-        final result = await cloud.analyze(photoPath, consent: true);
+        final result = cloud is RecoveryCloud
+            ? await resolveEstimate(store, preflightMeal.withRevision(expectedRevision),
+                cloud, clock.now, initial: true)
+            : await cloud.analyze(photoPath, consent: true);
         _trace('analysis_returned', {
           'clientAnalysisMs': duration(started),
           'shutterToResponseMs': duration(captureTick)
@@ -1962,11 +2002,13 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
           : localWrite
               ? const AnalysisFailure(EstimateFailure.save)
               : AnalysisFailure.from(error);
-      if (!committed) await clearPendingAttempt();
+      final recoverLater = cloud is RecoveryCloud && attemptMarked &&
+          !committed && error is! AnalysisFailure;
+      if (!committed && !recoverLater) await clearPendingAttempt();
       _trace(committed ? 'analysis_refresh_failed' : 'analysis_failed',
           {'clientAnalysisMs': duration(started), ...failure.fields});
       outcome = MealAnalysisOutcome(MealAnalysisOutcomeKind.failed,
-          message: failure.message);
+          message: recoverLater ? EstimateWaiting.message : failure.message);
     } finally {
       _meter.setWaiting(false);
       MealAnalysisOperations.finish(store, mealId, operation, outcome,
@@ -2644,16 +2686,19 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
             : OutlinedButton(onPressed: onPressed, child: Text(label)));
   }
 
+  String get _estimateLabel => _busy ? 'Estimating…'
+      : _meal.attempt != null ? 'Check estimate' : 'Estimate photo';
+
   Widget _estimateButton({required bool hasEstimate}) => Pressable(
       child: hasEstimate
           ? FilledButton.tonalIcon(
               onPressed: _busy || _dirty ? null : _estimate,
               icon: const Icon(Icons.auto_awesome_outlined),
-              label: Text(_busy ? 'Estimating…' : 'Estimate photo'))
+              label: Text(_estimateLabel))
           : FilledButton.icon(
               onPressed: _busy || _dirty ? null : _estimate,
               icon: const Icon(Icons.auto_awesome_outlined),
-              label: Text(_busy ? 'Estimating…' : 'Estimate photo')));
+              label: Text(_estimateLabel)));
 
   Widget _heroAction(
           String label, IconData icon, VoidCallback? action) =>

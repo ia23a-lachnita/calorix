@@ -1,3 +1,4 @@
+import 'package:calorix/features/tier1/photo_attempt.dart';
 import 'support/dashboard_navigation.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -77,6 +78,15 @@ void main() {
     expect(jsonEncode(meal.toJson()), before);
     expect(utf8.decode(payload['record'] as Uint8List),
         isNot(contains(root.path)));
+  });
+
+  test('portable records omit private recovery keys', () async {
+    final attempt = PhotoAttempt.create('private-account', at, 1);
+    final pending = meal.withConsent().withAttempt(attempt);
+    final copy = await prepareMealCopy(pending, exportedAt: at);
+    final record = utf8.decode(copy['record'] as Uint8List);
+    expect(record, isNot(contains(attempt.id)));
+    expect(record, isNot(contains(attempt.owner)));
   });
 
   test('original JPEG bytes after the end marker are preserved', () async {

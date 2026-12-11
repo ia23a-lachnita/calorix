@@ -1,3 +1,4 @@
+import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { onDocumentCreated, onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { onCall } from 'firebase-functions/v2/https';
 import { initializeApp } from 'firebase-admin/app';
@@ -185,5 +186,21 @@ export const proposeTier1Correction = onCall(
       ({createTier1CorrectionHandler}) => createTier1CorrectionHandler(),
     );
     return (await tier1CorrectionHandler)(request);
+  },
+);
+
+export const recoverTier1Meal = onCall(
+  {region: LOCATION, memory: '512MiB', timeoutSeconds: 60, maxInstances: 2, concurrency: 1},
+  async request => {
+    const {createRecoveryHandler} = await import('./tier1-recovery');
+    return createRecoveryHandler(db)(request);
+  },
+);
+
+export const cleanTier1Estimates = onSchedule(
+  {region: LOCATION, schedule: 'every 60 minutes', maxInstances: 1, concurrency: 1},
+  async () => {
+    const {purgeExpired} = await import('./tier1-recovery');
+    await purgeExpired(db, Date.now());
   },
 );

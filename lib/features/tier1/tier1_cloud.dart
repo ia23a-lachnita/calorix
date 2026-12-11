@@ -19,23 +19,7 @@ class FirebaseTier1Cloud implements Tier1Cloud {
   Future<Map<String, dynamic>> analyze(String photoPath,
       {required bool consent}) async {
     if (!consent) throw StateError('Cloud photo consent required');
-    final Uint8List? bytes;
-    try {
-      bytes = await FlutterImageCompress.compressWithFile(photoPath,
-          minWidth: 1600,
-          minHeight: 1600,
-          quality: 85,
-          format: CompressFormat.jpeg,
-          keepExif: false);
-      if (bytes == null ||
-          bytes.isEmpty ||
-          bytes.length > 4 * 1024 * 1024 ||
-          !await File(photoPath).exists()) {
-        throw const AnalysisFailure(EstimateFailure.photo);
-      }
-    } catch (_) {
-      throw const AnalysisFailure(EstimateFailure.photo);
-    }
+    final bytes = await compressedPhoto(photoPath);
     await initialize();
     final auth = FirebaseAuth.instance;
     if (auth.currentUser == null) await auth.signInAnonymously();
@@ -53,4 +37,25 @@ class FirebaseTier1Cloud implements Tier1Cloud {
     }
     return data;
   }
+}
+
+Future<Uint8List> compressedPhoto(String photoPath) async {
+  final Uint8List? bytes;
+  try {
+    bytes = await FlutterImageCompress.compressWithFile(photoPath,
+        minWidth: 1600,
+        minHeight: 1600,
+        quality: 85,
+        format: CompressFormat.jpeg,
+        keepExif: false);
+    if (bytes == null ||
+        bytes.isEmpty ||
+        bytes.length > 4 * 1024 * 1024 ||
+        !await File(photoPath).exists()) {
+      throw const AnalysisFailure(EstimateFailure.photo);
+    }
+  } catch (_) {
+    throw const AnalysisFailure(EstimateFailure.photo);
+  }
+  return bytes;
 }

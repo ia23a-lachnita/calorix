@@ -1,3 +1,24 @@
+## Recover Android photo estimates — 2026-12-11
+
+This branch requires both `cleanTier1Estimates` and `recoverTier1Meal` in us-central1 before using its Android APK. No production changes have been made. Keep the original `analyzeTier1Meal` available for existing clients. Confirm the target project, cleanup schedule and server-only rules before rollout. Test the signed build with the bundled bowl, background the app after Send photo, confirm the old PID is gone, reopen Today and verify exactly one result. Also check deletion while offline. No notification settings change is needed.
+
+After per-photo approval the Android client binds a random attempt ID to the current Firebase account and saved revision. WorkManager receives just that ID. It checks status before attempting a missing upload within ten minutes. On launch, resume or Check estimate the app can retrieve the result and update the original meal only if the revision still matches. Existing boolean-only pending records need a fresh decision. No scale entries are sent.
+
+The server claims work atomically in the private top-level `tier1Recovery` collection. An abandoned processing record fails after two minutes. Result access ends at 24 hours and the hourly cleanup removes expired records. The app stores no image in Firestore or Cloud Storage. Cloud provider retention terms still apply. See [transaction semantics](https://firebase.google.com/docs/firestore/manage-data/transactions) and [scheduled functions](https://firebase.google.com/docs/functions/schedule-functions).
+
+Emulator checks use a demo project and a stub inference function. Run `npm run test:emulator -- tier1-recovery` and `npm run test:rules:attached -- -t 'private photo estimate'` in functions with FIRESTORE_EMULATOR_HOST set. The Flutter regressions live in estimate_recovery_test.dart, workflow_app_test.dart and meal_export_test.dart under test/tier1.
+
+See the [Android scheduling guide](https://developer.android.com/develop/background-work/background-tasks/persistent) and [Flutter plugin](https://pub.dev/packages/workmanager).
+
+Antigravity pre-review via the default backend tried gemini-3.8-flash, gemini-3.7-flash and gemini-3.6-flash in order. Each exited 1 with `error: invalid model selection (--model "<model>" --effort ""): model <model> is not recognized as a known model or custom model in settings`. The MCP SDK route returned an empty response for gemini-3.8-flash. Pre-review including Firebase security passed on gemini-3.7-flash. Post-review passed on gemini-3.8-flash with no must-fix findings (ravlo-tier1-recovery-dec11).
+
+Editing routes (test first, 150s per worker, 20s for catalog)
+
+- 2026-12-11T22:11:50+01:00 grok-4.7, authentication, exit 1. “Not signed in. To authenticate without a browser, run: grok login --device-code”
+- 2026-12-11T22:12:00+01:00 qwen3.7-max, access denied. [API Error: 400 Access denied, please make sure your account is in good standing. For details, see: https://www.alibabacloud.com/help/en/model-studio/error-code#overdue-payment]
+- 2026-12-11T22:12:16+01:00 OpenCode catalog, configuration failure. “Configuration is invalid at /home/agent-runner/.config/opencode/opencode.jsonc ↳ Unrecognized key: plugins”
+- 2026-12-11T22:12:27+01:00 claude-sonnet-5, quota. “You've hit your 5-hour limit · resets 10:50pm (Europe/Zurich)” No worker edited source. Continuing under the standing fallback.
+
 ## Current release — meal corrections (2026-12-06)
 
 Server commit `49a4782` deployed only `proposeTier1Correction` in us-central1. An unauthenticated request returned HTTP 401 and the returned reference matched the redacted log event. `analyzeTier1Meal` retained its earlier revision. Client commit `caebea2` passed Verify and the signed APK workflow. The [release record](UI_REVIEW_AND_HANDOVER_2026-11-14.md#status--natural-language-corrections-2026-12-05) includes the signed download and Samsung checks.

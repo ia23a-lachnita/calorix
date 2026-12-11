@@ -1,4 +1,8 @@
 import 'dart:io';
+import 'package:path_provider/path_provider.dart';
+import 'package:workmanager/workmanager.dart';
+import 'features/tier1/estimate_recovery.dart';
+import 'features/tier1/local_meal_store.dart';
 import 'features/tier1/tier1_app.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -23,15 +27,47 @@ import 'shared/services/seed_data_service.dart';
 
 const _useEmulator = bool.fromEnvironment('USE_EMULATOR', defaultValue: false);
 
+Future<void> _initializePhotoCloud() async {
+  if (Firebase.apps.isEmpty) {
+    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  }
+}
+
+const _estimateTask = 'tier1-photo-estimate';
+
+FirebaseRecoveryCloud _photoCloud() =>
+    FirebaseRecoveryCloud(_initializePhotoCloud, (id) async {
+      await Workmanager().initialize(_estimateDispatcher);
+      await Workmanager().registerOneOffTask(
+        '$_estimateTask-$id',
+        _estimateTask,
+        inputData: {'attempt': id},
+        existingWorkPolicy: ExistingWorkPolicy.keep,
+        constraints: Constraints(networkType: NetworkType.connected),
+        initialDelay: const Duration(seconds: 15),
+      );
+    });
+
+@pragma('vm:entry-point')
+void _estimateDispatcher() {
+  WidgetsFlutterBinding.ensureInitialized();
+  Workmanager().executeTask((task, input) async {
+    final id = input?['attempt'];
+    if (task != _estimateTask || id is! String) return true;
+    final documents = await getApplicationDocumentsDirectory();
+    final store = Tier1MealStore(Directory('${documents.path}/tier1'));
+    return backgroundEstimate(store, id, _photoCloud(), DateTime.now);
+  });
+}
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Tier1 starts locally. Legacy auth/queues/seeding never run by default.
   if (!const bool.fromEnvironment('CALORIX_LEGACY_CLOUD')) {
-    runApp(Tier1App(initializeCloud: () async {
-      if (Firebase.apps.isEmpty) {
-        await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-      }
-    }));
+    runApp(Tier1App(
+      initializeCloud: _initializePhotoCloud,
+      cloud: Platform.isAndroid ? _photoCloud() : null,
+    ));
     return;
   }
   initializeTimezoneDatabase();

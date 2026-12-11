@@ -1,3 +1,4 @@
+import 'photo_attempt.dart';
 import 'off_lookup.dart';
 import 'manual_nutrient_catalog.dart';
 import 'portion_input.dart';
@@ -39,6 +40,7 @@ class Tier1Meal {
       this.metadata = const {},
       this.analysis,
       this.analysisPending = false,
+      this.attempt,
       this.consumedFraction,
       this.cloudConsent = false,
       this.source = 'manual',
@@ -61,6 +63,7 @@ class Tier1Meal {
         name.trim().isEmpty ||
         name.length > 160 ||
         revision < 0 ||
+        (attempt != null && (!cloudConsent || !analysisPending)) ||
         (analysisPending && photoPath == null)) {
       throw ArgumentError('Invalid meal record');
     }
@@ -128,6 +131,7 @@ class Tier1Meal {
   final Map<String, dynamic> metadata;
   final Map<String, dynamic>? analysis;
   final bool analysisPending;
+  final PhotoAttempt? attempt;
   final double? consumedFraction;
   final bool cloudConsent;
   final int revision;
@@ -148,6 +152,7 @@ class Tier1Meal {
           int? revision,
           Map<String, dynamic>? analysis,
           bool? analysisPending,
+          PhotoAttempt? attempt,
           String? source,
           double? fraction,
           bool resetConsumption = false,
@@ -165,6 +170,7 @@ class Tier1Meal {
           metadata: metadata ?? this.metadata,
           analysis: analysis ?? this.analysis,
           analysisPending: analysisPending ?? this.analysisPending,
+          attempt: analysisPending == false ? null : attempt ?? this.attempt,
           cloudConsent: cloudConsent ?? this.cloudConsent,
           source: source ?? this.source,
           revision: revision ?? this.revision,
@@ -215,6 +221,8 @@ class Tier1Meal {
 
   Tier1Meal withRevision(int value) => _copy(revision: value);
   Tier1Meal withConsent() => _copy(cloudConsent: true);
+  Tier1Meal withAttempt(PhotoAttempt value) =>
+      _copy(analysisPending: true, attempt: value);
   Tier1Meal withAnalysisPending([bool pending = true]) =>
       _copy(analysisPending: pending);
   Tier1Meal confirmConsumption(double fraction) =>
@@ -606,6 +614,7 @@ class Tier1Meal {
         'metadata': metadata,
         'analysis': analysis,
         if (analysisPending) 'analysisPending': true,
+        if (attempt != null) 'attempt': attempt!.toJson(),
         'consumedFraction': consumedFraction,
         'consumptionSource': consumptionSource,
         'cloudConsent': cloudConsent,
@@ -669,6 +678,9 @@ class Tier1Meal {
             ? null
             : Map<String, dynamic>.from(value['analysis'] as Map),
         analysisPending: value['analysisPending'] == true,
+        attempt: value['attempt'] == null
+            ? null
+            : PhotoAttempt.fromJson(value['attempt'] as Map<String, dynamic>),
         consumedFraction: (value['consumedFraction'] as num?)?.toDouble(),
         cloudConsent: value['cloudConsent'] == true &&
             value['consentVersion'] == 'tier1-v1',

@@ -1,3 +1,4 @@
+import 'package:calorix/features/tier1/estimate_recovery.dart';
 import 'support/dashboard_navigation.dart';
 import 'dart:async';
 import 'package:cloud_functions/cloud_functions.dart';
@@ -141,7 +142,82 @@ Future<void> _reopenFromHistory(WidgetTester t, String name) async {
   await t.pump(const Duration(milliseconds: 500));
 }
 
+class _RecoveryCloud extends _Cloud implements RecoveryCloud {
+  final statuses = <String>[];
+  final reply = Completer<Map<String, dynamic>>();
+  String? scheduled;
+  @override
+  Future<String> owner({required bool signIn}) async => 'owner';
+  @override
+  Future<void> schedule(String attemptId) async => scheduled = attemptId;
+  @override
+  Future<Map<String, dynamic>> request(PhotoAttempt attempt,
+      {String? photoPath, required Future<bool> Function() stillCurrent}) {
+    statuses.add(photoPath == null ? 'status' : 'submit');
+    return reply.future;
+  }
+}
+
 void main() {
+  for (final change in ['none', 'edit', 'delete']) {
+    testWidgets('cold recovery after $change checks status without another photo', (t) async {
+      final store = _Store(), cloud = _RecoveryCloud();
+      final prior = portionMeal(photo: true).withConsent().withAttempt(
+          PhotoAttempt.create('owner', portionDate, 1));
+      await store.save(Tier1Meal.fromJson(prior.toJson()));
+      await t.pumpWidget(Tier1App(
+          store: store,
+          camera: FakeCameraService(),
+          cloud: cloud,
+          clock: FakeClock(tz.TZDateTime.utc(2026, 11, 8, 12))));
+      await t.pumpAndSettle();
+      expect(cloud.statuses, ['status']);
+      if (change == 'edit') await store.save(prior.confirmConsumption(.5));
+      if (change == 'delete') await store.delete(prior.id);
+      cloud.reply.complete({'state':'ready','estimate':portionAnalysis()..['mealName']='Recovered bowl'});
+      await t.pumpAndSettle();
+      expect(cloud.calls, 0);
+      expect(cloud.statuses, ['status']);
+      if (change == 'delete') {
+        expect(store.records, isEmpty);
+      } else {
+        final saved = store.records.single;
+        expect(saved.attempt, isNull);
+        expect(saved.analysisPending, isFalse);
+        expect(saved.name, change == 'edit' ? 'Portion meal' : 'Recovered bowl');
+        if (change == 'edit') expect(saved.consumedFraction, .5);
+      }
+    });
+  }
+
+  testWidgets('consent queues one durable ID before sending and a lost reply keeps it', (t) async {
+    final store = _Store(), cloud = _RecoveryCloud();
+    await store.save(portionMeal(photo: true));
+    await t.pumpWidget(Tier1App(store: store, camera: FakeCameraService(),
+        cloud: cloud, clock: FakeClock(tz.TZDateTime.utc(2026, 11, 8, 12))));
+    await t.pumpAndSettle();
+    await t.tap(find.text('History'));
+    await t.pumpAndSettle();
+    await openSavedMeal(t, 'Portion meal');
+    await t.pumpAndSettle();
+    await visible(t, find.text('Estimate photo'));
+    await t.tap(find.text('Estimate photo'));
+    await t.pumpAndSettle();
+    expect(cloud.scheduled, isNull);
+    expect(find.textContaining('24 hours'), findsOneWidget);
+    await t.tap(find.text('Send photo'));
+    await t.pump();
+    final id = store.records.single.attempt!.id;
+    expect(cloud.scheduled, id);
+    expect(cloud.statuses, ['submit']);
+    cloud.reply.completeError(FirebaseFunctionsException(code:'unavailable',message:'lost reply'));
+    await t.pumpAndSettle();
+    expect(store.records.single.attempt?.id, id);
+    expect(find.text('Check estimate'), findsOneWidget);
+    expect(find.textContaining('interrupted'), findsNothing);
+  });
+
+
   testWidgets(
       'an unestimated serving shows the server reference and preserves the meal',
       (t) async {
@@ -579,7 +655,7 @@ void main() {
     await t.pumpAndSettle();
 
     expect(cloud.calls, 0);
-    expect(find.textContaining('previous estimate was interrupted'), findsOneWidget);
+    expect(find.textContaining('no saved request ID'), findsOneWidget);
     expect(store.records.single.analysis, prior.analysis);
     expect(store.records.single.served?.kcal, prior.served?.kcal);
 

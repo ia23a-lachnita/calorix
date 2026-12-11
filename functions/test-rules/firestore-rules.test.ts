@@ -761,3 +761,14 @@ describe('server-owned collections', () => {
     await assertFails(setDoc(doc(ownerDb(), 'model_configs/default'), { a: 1 }));
   });
 });
+
+it('denies direct client access to private photo estimate results', async () => {
+  const path = 'tier1Recovery/known-key';
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), path), {state: 'ready'});
+  });
+  await assertFails(getDoc(doc(ownerDb(), path)));
+  await assertFails(getDocs(collection(ownerDb(), 'tier1Recovery')));
+  await assertFails(setDoc(doc(ownerDb(), path), {state: 'processing'}));
+  await assertFails(deleteDoc(doc(ownerDb(), path)));
+});
