@@ -4,6 +4,14 @@ Branch `feat/estimate-ready-alerts` starts at `8299936`. The notification change
 
 The implementation and security review in `ravlo-estimate-notifications-20261212` passed. The reviewer raised a possible late rejection after a send timeout. A local Node check with strict unhandled rejection handling confirmed that Promise.race already handles the losing promise. The six recovery emulator tests, seven alert tests and Tier1 analysis passed. The tests inject a sender and simulate notification taps. They do not establish real delivery after process death.
 
+### Verification
+
+[Build 49000444162](https://github.com/ia23a-lachnita/calorix/actions/runs/49000444162) at `4e8fcd3` passed. GitHub ran 1,274 Flutter tests and 5,386 backend tests successfully, with one skipped in each suite. The downloaded arm64 APK matched the commit, checksum and expected test certificate. The compiled resource table retained the notification icon.
+
+The 360 × 800 Flutter runtime screenshots showed the full preference in light and dark mode. The local workflow run passed 55 tests and the local Tier1 backend run passed 74. The Pi's full backend run failed on temporary Git fixture commits rejected by its global commit hook and on temporary paths and permissions. All ten targeted path and permission checks passed after normalizing the temporary directory and using the default file creation mask. The global hook remained enabled. GitHub verified all 100 backend test files.
+
+The signed build has not been installed on the Samsung. A live delivery check still needs explicit approval for the recovery function update, installation, a notification permission change and a test photo. No live alert has been verified.
+
 ### Editing attempts
 
 2026-12-12T17:46:34+01:00 · claude-sonnet-5 · Quota. You've hit your 5-hour limit · resets 7pm (Europe/Zurich). No edits from any route. Proceeding directly under the standing fallback with tests first.
