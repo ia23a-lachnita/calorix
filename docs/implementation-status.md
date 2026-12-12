@@ -1,4 +1,10 @@
-## Samsung estimate alert follow-up — 2026-12-12
+## Samsung estimate alerts deployed and verified — 2026-12-12
+
+The [signed Android test build](https://github.com/ia23a-lachnita/calorix/actions/runs/49006750635) from `9034c0f` passed both GitHub checks, including 1,277 Flutter tests and 5,386 backend tests with one skip in each suite. All 60 local recovery, alert, export and workflow tests passed. The Samsung received an in-place update with the expected signing certificate and installed checksum.
+
+On the SM-G780G, sending the bundled photo and backgrounding Ravlo at 19:16:58 CET was followed by an ordinary Android process kill. The process was gone by 19:17:01. At 19:17:06 the phone had a generic “Estimate ready” notification. After stopping the background process again, the test confirmed no process was running immediately before tapping the alert. The correct editor opened with the saved rice, chicken and broccoli estimate, without a manual check, export or resubmission. Server logs showed one photo request and two small status requests, all HTTP 200. This tested ordinary process death, not a Settings force-stop.
+
+Both local test meals and the temporary gallery file were removed. Profile → Estimate alerts remains enabled on the Samsung. The previous foreground app was restored.
 
 The owner has given standing approval to deploy Ravlo changes and test them on the dedicated Samsung without asking for each release. Verify the target, tests and security review as before. Check the phone's foreground app, idle time and ARTEMIS tasks first. Yield to another session if it is using the device.
 
