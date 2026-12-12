@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'dart:math' as math;
 
 import '../../core/theme/app_colors.dart';
+import 'estimate_alerts.dart';
 import 'local_meal.dart';
 
 /// Local-pilot companion to the handoff's AI screen. No model is invoked here.
@@ -212,11 +213,13 @@ class PilotProfileScreen extends StatelessWidget {
     required this.themeMode,
     required this.onThemeChanged,
     this.onGoals,
+    this.alerts,
     this.meals = const [],
   });
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode> onThemeChanged;
   final VoidCallback? onGoals;
+  final EstimateAlerts? alerts;
   final List<Tier1Meal> meals;
 
   @override
@@ -325,6 +328,10 @@ class PilotProfileScreen extends StatelessWidget {
             const SizedBox(height: 20),
             const _Eyebrow('PREFERENCES'),
             const SizedBox(height: 10),
+            if (alerts != null) ...[
+              _Card(child: _AlertPreference(alerts!)),
+              const SizedBox(height: 10),
+            ],
             if (onGoals != null) ...[
               _Card(
                 child: ListTile(
@@ -408,6 +415,55 @@ class PilotProfileScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+class _AlertPreference extends StatefulWidget {
+  const _AlertPreference(this.alerts);
+  final EstimateAlerts alerts;
+
+  @override
+  State<_AlertPreference> createState() => _AlertPreferenceState();
+}
+
+class _AlertPreferenceState extends State<_AlertPreference> {
+  bool _enabled = false;
+  bool _busy = true;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.alerts.enabled().then((value) {
+      if (!mounted) return;
+      setState(() {
+        _enabled = value;
+        _busy = false;
+      });
+    });
+  }
+
+  Future<void> _change(bool value) async {
+    setState(() => _busy = true);
+    final enabled = await widget.alerts.setEnabled(value);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _enabled = enabled;
+      _failed = enabled != value;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Estimate alerts',
+            style: TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: Text(_failed
+            ? 'Check your connection and notifications in Android settings, then try again.'
+            : 'Get a private alert through Google when a photo estimate is ready.'),
+        value: _enabled,
+        onChanged: _busy ? null : _change,
+      );
 }
 
 class _ProfileMetric extends StatelessWidget {

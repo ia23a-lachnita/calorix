@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'package:workmanager/workmanager.dart';
+import 'features/tier1/estimate_alerts.dart';
 import 'features/tier1/estimate_recovery.dart';
 import 'features/tier1/local_meal_store.dart';
 import 'features/tier1/tier1_app.dart';
@@ -35,6 +36,8 @@ Future<void> _initializePhotoCloud() async {
 
 const _estimateTask = 'tier1-photo-estimate';
 
+final _alerts = EstimateAlerts.android(_initializePhotoCloud);
+
 FirebaseRecoveryCloud _photoCloud() =>
     FirebaseRecoveryCloud(_initializePhotoCloud, (id) async {
       await Workmanager().initialize(_estimateDispatcher);
@@ -46,7 +49,7 @@ FirebaseRecoveryCloud _photoCloud() =>
         constraints: Constraints(networkType: NetworkType.connected),
         initialDelay: const Duration(seconds: 15),
       );
-    });
+    }, alertToken: _alerts.tokenForSubmit);
 
 @pragma('vm:entry-point')
 void _estimateDispatcher() {
@@ -66,6 +69,7 @@ void main() async {
   if (!const bool.fromEnvironment('CALORIX_LEGACY_CLOUD')) {
     runApp(Tier1App(
       initializeCloud: _initializePhotoCloud,
+      alerts: Platform.isAndroid ? _alerts : null,
       cloud: Platform.isAndroid ? _photoCloud() : null,
     ));
     return;

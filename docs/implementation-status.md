@@ -1,3 +1,33 @@
+## Estimate alerts — 2026-12-12
+
+Branch `feat/estimate-ready-alerts` starts at `8299936`. The notification change needs both the Android build and an update to `recoverTier1Meal`. The deployed recovery function continues to support older clients. No production update or Samsung preference change is part of the local checks.
+
+The implementation and security review in `ravlo-estimate-notifications-20261212` passed. The reviewer raised a possible late rejection after a send timeout. A local Node check with strict unhandled rejection handling confirmed that Promise.race already handles the losing promise. The six recovery emulator tests, seven alert tests and Tier1 analysis passed. The tests inject a sender and simulate notification taps. They do not establish real delivery after process death.
+
+### Editing attempts
+
+2026-12-12T17:46:34+01:00 · claude-sonnet-5 · Quota. You've hit your 5-hour limit · resets 7pm (Europe/Zurich). No edits from any route. Proceeding directly under the standing fallback with tests first.
+
+2026-12-12T17:46:01+01:00 · qwen3.7-max · Provider access. API Error: 400 Access denied, please make sure your account is in good standing. For details, see: https://www.alibabacloud.com/help/en/model-studio/error-code#overdue-payment
+
+2026-12-12T17:45:48+01:00 · grok-4.7 · Authentication. Error: Not signed in. To authenticate without a browser, run: grok login --device-code
+
+2026-12-12T17:45:44+01:00 · opencode/deepseek-v4.1-flash-free · Timeout in isolated state. Backend 225s, single test 125s, both Killed (exit 137 after 8s grace), no provider error and no edits. Remaining routes have 260s each.
+
+Editing route on 2026-12-12. OpenCode 1.18.3 with opencode/deepseek-v4.1-flash-free started at 17:35:30 +01:00. All three sessions stalled in source inspection with no diagnostic or edits, and were stopped after more than five minutes and over three minutes without log progress. Retried with isolated state and snapshots and language services disabled.
+
+For Android, use Profile to opt into a generic ready alert. Keep registration separate from the photo itself. Pass a delivery token only on submissions with permission. Send a short-lived data message with a fixed event type and the request ID only after the server has saved the estimate. On receipt and again on tap, match that ID to a current meal on this phone. Suppress messages that no longer match. Recovery must keep working with alerts disabled, denied or unavailable.
+
+Review `ravlo-estimate-notifications-20261212` cleared the plan, including privacy and the duplicate submission case. See [Flutter message handling](https://firebase.google.com/docs/cloud-messaging/flutter/receive) and [Android message priority](https://firebase.google.com/docs/cloud-messaging/android/message-priority).
+
+The two [Samsung checks](#android-photo-recovery-shipped--2026-12-12) used the same image. The 67 kcal difference came from the following item estimates. The first broccoli value came from the photo estimate and the second from a database match. Neither run measured the actual servings.
+
+| Food | First estimate | Second estimate | Difference |
+| --- | --- | --- | --- |
+| Rice | 200 g, 260 kcal | 180 g, 234 kcal | −26 kcal |
+| Chicken | 180 g, 297 kcal | 160 g, 264 kcal | −33 kcal |
+| Broccoli | 85 g, 30 kcal | 80 g, 22 kcal | −8 kcal |
+
 ## Android photo recovery shipped — 2026-12-12
 
 The [signed arm64 test build](https://github.com/ia23a-lachnita/calorix/actions/runs/48878424370) from `78411b9` passed CI. The Samsung SM-G780G received an in-place update with the expected checksum and signing certificate.

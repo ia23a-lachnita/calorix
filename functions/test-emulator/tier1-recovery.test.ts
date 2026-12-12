@@ -86,3 +86,41 @@ it('expires an abandoned claim without a second inference', async () => {
     await running;
   }
 });
+
+it('alerts only once after commit and never stores the device token', async () => {
+  const {submit,status} = request();
+  const alertToken = 'device:' + randomUUID();
+  const sent = vi.fn(async () => {
+    const result = await handle(status);
+    observed = result.state;
+  });
+  let observed;
+  const handle = createRecoveryHandler(db, async () => estimateA0(['usda:171413']), Date.now, sent);
+  const message = {...submit,data:{...submit.data,alertToken}};
+  await expect(handle({...message,auth:null})).rejects.toMatchObject({code:'unauthenticated'});
+  await Promise.all([handle(message),handle(message)]);
+  await handle(message);
+  await handle({...status,data:{...status.data,alertToken}});
+  expect(observed).toBe('ready');
+  expect(sent).toHaveBeenCalledTimes(1);
+  expect(sent).toHaveBeenCalledWith({
+    token:alertToken, android:{priority:'high',ttl:300000},
+    data:{kind:'tier1_ready',attemptId:submit.data.attemptId},
+  });
+  const docs = await db.collection('tier1Recovery').get();
+  expect(JSON.stringify(docs.docs.map(doc=>doc.data()))).not.toContain(alertToken);
+});
+
+it('ignores invalid tokens and failed estimates, and delivery errors never fail a meal', async () => {
+  const send = vi.fn(async () => {throw new Error('private');});
+  const handle = createRecoveryHandler(db, async () => estimateA0(['usda:171413']), Date.now, send);
+  const submitWith = (alertToken:unknown) => ({auth,data:{...request().submit.data,alertToken}});
+  for (const invalid of [undefined,123,'short','/topics/'+randomUUID(),'t'.repeat(4097)]) {
+    expect(await handle(submitWith(invalid))).toMatchObject({state:'ready'});
+  }
+  const fail = createRecoveryHandler(db, async () => {throw new Error();}, Date.now, send);
+  expect(await fail(submitWith(randomUUID()))).toMatchObject({state:'failed'});
+  expect(send).not.toHaveBeenCalled();
+  expect(await handle(submitWith(randomUUID()))).toMatchObject({state:'ready'});
+  expect(send).toHaveBeenCalledTimes(1);
+});

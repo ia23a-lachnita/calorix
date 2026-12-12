@@ -41,6 +41,7 @@ class Tier1Meal {
       this.analysis,
       this.analysisPending = false,
       this.attempt,
+      this.completedAttemptId,
       this.consumedFraction,
       this.cloudConsent = false,
       this.source = 'manual',
@@ -132,6 +133,8 @@ class Tier1Meal {
   final Map<String, dynamic>? analysis;
   final bool analysisPending;
   final PhotoAttempt? attempt;
+  // Local notification association. Edits invalidate it.
+  final String? completedAttemptId;
   final double? consumedFraction;
   final bool cloudConsent;
   final int revision;
@@ -153,6 +156,7 @@ class Tier1Meal {
           Map<String, dynamic>? analysis,
           bool? analysisPending,
           PhotoAttempt? attempt,
+          String? completedAttemptId,
           String? source,
           double? fraction,
           bool resetConsumption = false,
@@ -171,6 +175,7 @@ class Tier1Meal {
           analysis: analysis ?? this.analysis,
           analysisPending: analysisPending ?? this.analysisPending,
           attempt: analysisPending == false ? null : attempt ?? this.attempt,
+          completedAttemptId: completedAttemptId,
           cloudConsent: cloudConsent ?? this.cloudConsent,
           source: source ?? this.source,
           revision: revision ?? this.revision,
@@ -219,7 +224,8 @@ class Tier1Meal {
         });
   }
 
-  Tier1Meal withRevision(int value) => _copy(revision: value);
+  Tier1Meal withRevision(int value) =>
+      _copy(revision: value, completedAttemptId: completedAttemptId);
   Tier1Meal withConsent() => _copy(cloudConsent: true);
   Tier1Meal withAttempt(PhotoAttempt value) =>
       _copy(analysisPending: true, attempt: value);
@@ -569,6 +575,7 @@ class Tier1Meal {
       served: Tier1Nutrients.fromJson(
           Map<String, dynamic>.from(value['totals'] as Map)),
       analysis: value,
+      completedAttemptId: attempt?.id,
       analysisPending: false,
       source: 'A1',
       resetConsumption: true,
@@ -614,6 +621,7 @@ class Tier1Meal {
         'metadata': metadata,
         'analysis': analysis,
         if (analysisPending) 'analysisPending': true,
+        if (completedAttemptId != null) 'completedAttemptId': completedAttemptId,
         if (attempt != null) 'attempt': attempt!.toJson(),
         'consumedFraction': consumedFraction,
         'consumptionSource': consumptionSource,
@@ -678,6 +686,7 @@ class Tier1Meal {
             ? null
             : Map<String, dynamic>.from(value['analysis'] as Map),
         analysisPending: value['analysisPending'] == true,
+        completedAttemptId: value['completedAttemptId'] as String?,
         attempt: value['attempt'] == null
             ? null
             : PhotoAttempt.fromJson(value['attempt'] as Map<String, dynamic>),

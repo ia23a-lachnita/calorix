@@ -24,7 +24,9 @@ abstract interface class RecoveryCloud implements Tier1Cloud {
 
 class FirebaseRecoveryCloud extends FirebaseTier1Cloud
     implements RecoveryCloud {
-  FirebaseRecoveryCloud(super.initialize, this.scheduleBackup);
+  FirebaseRecoveryCloud(super.initialize, this.scheduleBackup,
+      {this.alertToken});
+  final Future<String?> Function()? alertToken;
   final Future<void> Function(String) scheduleBackup;
 
   @override
@@ -45,6 +47,14 @@ class FirebaseRecoveryCloud extends FirebaseTier1Cloud
       {String? photoPath,
       required Future<bool> Function() stillCurrent}) async {
     final bytes = photoPath == null ? null : await compressedPhoto(photoPath);
+    String? token;
+    if (bytes != null && alertToken != null) {
+      try {
+        token = await alertToken!().timeout(const Duration(seconds: 2));
+      } catch (_) {
+        // Token lookup must not prevent an upload.
+      }
+    }
     if (!await stillCurrent()) throw const _Changed();
     if (await owner(signIn: false) != attempt.owner) {
       throw const AnalysisFailure(EstimateFailure.auth);
@@ -58,6 +68,7 @@ class FirebaseRecoveryCloud extends FirebaseTier1Cloud
       'action': bytes == null ? 'status' : 'submit',
       if (bytes != null) ...{
         'cloudConsent': 'tier1-v1',
+        if (token != null) 'alertToken': token,
         'imageBase64': base64Encode(bytes)
       }
     });

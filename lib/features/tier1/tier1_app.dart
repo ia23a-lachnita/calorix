@@ -1,3 +1,4 @@
+import 'estimate_alerts.dart';
 import 'estimate_recovery.dart';
 import 'natural_correction.dart';
 import 'barcode_entry.dart';
@@ -68,6 +69,7 @@ class Tier1App extends StatelessWidget {
       this.store,
       this.camera,
       this.cloud,
+      this.alerts,
       this.correction,
       this.initializeCloud,
       this.clock,
@@ -77,6 +79,7 @@ class Tier1App extends StatelessWidget {
   final Clock? clock;
   final CameraService? camera;
   final Tier1Cloud? cloud;
+  final EstimateAlerts? alerts;
   final Tier1CorrectionService? correction;
   final Future<void> Function()? initializeCloud;
   final WorkflowSink? workflow;
@@ -91,6 +94,7 @@ class Tier1App extends StatelessWidget {
           darkTheme: AppTheme.dark(),
           home: _Tier1Home(
               store: store,
+              alerts: alerts,
               camera: camera,
               clock: clock ?? RealClock(),
               workflow: workflow,
@@ -107,6 +111,7 @@ class _Tier1Home extends StatefulWidget {
       {this.store,
       this.camera,
       this.cloud,
+      this.alerts,
       this.correction,
       this.workflow,
       this.elapsedMilliseconds,
@@ -115,6 +120,7 @@ class _Tier1Home extends StatefulWidget {
   final Clock clock;
   final CameraService? camera;
   final Tier1Cloud? cloud;
+  final EstimateAlerts? alerts;
   final Tier1CorrectionService? correction;
   final WorkflowSink? workflow;
   final int Function()? elapsedMilliseconds;
@@ -184,6 +190,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
       await _refresh();
       if (mounted) {
         _recoverSavedEstimates();
+        unawaited(widget.alerts?.listen((id) => unawaited(_openAlert(id))));
         setState(() => _initializing = false);
       }
     } catch (_) {
@@ -259,6 +266,22 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
     if (mounted) setState(() => _meals = records);
   }
 
+  Future<void> _openAlert(String id) async {
+    bool canOpen() => mounted && !_busy && !_barcodeOpen &&
+        ModalRoute.of(context)?.isCurrent == true;
+    if (_openingMeal || !canOpen()) return;
+    final store = _store;
+    if (store == null) return;
+    try {
+      final meal = alertMeal(await store.load(), id);
+      if (meal != null && canOpen()) await _open(meal, allowRoute: canOpen);
+    } on FileSystemException {
+      // The normal history refresh handles unavailable storage.
+    } on FormatException {
+      // Never replace damaged history from a notification.
+    }
+  }
+
   void _recoverSavedEstimates() {
     final cloud = widget.cloud;
     final store = _store;
@@ -291,6 +314,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _captureFlight?.clear();
     _captureFlight = null;
+    widget.alerts?.dispose();
     _pages.dispose();
     if (_camera is CameraLifecycleService) {
       unawaited((_camera as CameraLifecycleService).dispose());
@@ -891,6 +915,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (routeContext) {
       final appearance = PilotTheme.of(routeContext);
       return PilotProfileScreen(
+        alerts: widget.alerts,
         themeMode: appearance.mode,
         onThemeChanged: appearance.setMode,
         meals: _meals,
@@ -1943,7 +1968,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
           'shutterToResponseMs': duration(captureTick)
         });
         localWrite = true;
-        final analysisMeal = openingMeal.withConsent().withRevision(expectedRevision);
+        final analysisMeal = preflightMeal.withRevision(expectedRevision);
         final applied = await store.replaceIfRevision(
             analysisMeal.withAnalysis(result, at: clock.now()), expectedRevision);
         committed = applied;

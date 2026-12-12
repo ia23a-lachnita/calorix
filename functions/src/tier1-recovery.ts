@@ -1,3 +1,4 @@
+import { getMessaging, type TokenMessage } from 'firebase-admin/messaging';
 import { createHash } from 'node:crypto';
 import type { DocumentData, Firestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
@@ -8,6 +9,29 @@ const collection = 'tier1Recovery';
 const day = 24 * 60 * 60 * 1000;
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const allowRequest = createCorrectionLimiter({maxRequests: 90});
+
+const allowAlert = createCorrectionLimiter();
+type SendAlert = (message: TokenMessage) => Promise<unknown>;
+
+async function notifyReady(token: unknown, attemptId: string, send: SendAlert) {
+  if (typeof token !== 'string' || !/^[A-Za-z0-9_:-]{32,4096}$/.test(token)) return;
+  if (!allowAlert(createHash('sha256').update(token).digest('hex'))) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      send({
+        token,
+        android: {priority: 'high', ttl: 300000},
+        data: {kind: 'tier1_ready', attemptId},
+      }),
+      new Promise<void>(resolve => {timer = setTimeout(resolve, 2000);}),
+    ]);
+  } catch {
+    // Messaging errors can contain registration tokens. Recovery is independent.
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 function response(record: DocumentData | undefined, now: number) {
   if (!record) return {state: 'missing'};
@@ -22,6 +46,7 @@ function response(record: DocumentData | undefined, now: number) {
 
 export function createRecoveryHandler(
   db: Firestore, infer?: Parameters<typeof createTier1Handler>[0], now = Date.now,
+  send: SendAlert = message => getMessaging().send(message),
 ) {
   const analyze = createTier1Handler(infer);
   return async (request: {auth?: {uid: string} | null; data: unknown}) => {
@@ -66,6 +91,7 @@ export function createRecoveryHandler(
     }
     // Keep only the validated result, never the request, photo or provider error.
     await ref.update({state: 'ready', result: JSON.stringify(estimate)});
+    await notifyReady(data.alertToken, id, send);
     return {state: 'ready', estimate};
   };
 }

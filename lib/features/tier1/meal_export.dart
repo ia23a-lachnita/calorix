@@ -21,7 +21,10 @@ Future<Map<String, Object>> prepareMealCopy(Tier1Meal meal,
   if (meal.revision < 1 || meal.photoPath == null) {
     throw const MealCopyException('Save a photo meal before exporting a copy.');
   }
-  final saved = meal.toJson()..remove('photoPath')..remove('attempt');
+  final saved = meal.toJson()
+    ..remove('photoPath')
+    ..remove('attempt')
+    ..remove('completedAttemptId');
   // Freeze nested maps before awaiting file I/O; later caller edits cannot enter this copy.
   final snapshot = jsonDecode(jsonEncode(saved));
   final photo = File(meal.photoPath!);
