@@ -48,7 +48,8 @@ class _ColdCloud implements RecoveryCloud {
   }
 
   @override
-  Future<void> schedule(String id) => throw StateError('unexpected schedule');
+  Future<EstimateDispatch> schedule(String id) =>
+      throw StateError('unexpected schedule');
   @override
   Future<Map<String, dynamic>> analyze(String path, {required bool consent}) =>
       throw StateError('unexpected analysis');

@@ -1,15 +1,32 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:calorix/features/tier1/estimate_recovery.dart';
+import 'package:calorix/features/tier1/estimate_schedule.dart';
 import 'package:calorix/features/tier1/local_meal.dart';
 import 'package:calorix/features/tier1/local_meal_store.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workmanager/workmanager.dart';
 import 'support/portion_fixtures.dart';
+
+class _Tasks implements Workmanager {
+  late Invocation registration;
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    if (invocation.memberName != #registerOneOffTask) {
+      return super.noSuchMethod(invocation);
+    }
+    registration = invocation;
+    return Future<void>.value();
+  }
+}
 
 class _Cloud implements RecoveryCloud {
   String account = 'owner';
   String state = 'missing';
   final calls = <String>[];
+  EstimateDispatch dispatch = EstimateDispatch.sendNow;
+  Object? scheduleError;
+  final scheduleCalls = <String>[];
   @override
   Future<String> owner({required bool signIn}) async {
     expect(signIn, isFalse);
@@ -17,8 +34,12 @@ class _Cloud implements RecoveryCloud {
   }
 
   @override
-  Future<void> schedule(String attemptId) =>
-      throw StateError('recursive schedule');
+  Future<EstimateDispatch> schedule(String attemptId) async {
+    scheduleCalls.add(attemptId);
+    if (scheduleError != null) throw scheduleError!;
+    return dispatch;
+  }
+
   @override
   Future<Map<String, dynamic>> analyze(String path, {required bool consent}) =>
       throw StateError('legacy call');
@@ -37,7 +58,8 @@ class _Cloud implements RecoveryCloud {
 }
 
 void main() {
-  test('alert registration and recovery share startup and can retry failure',() async {
+  test('alert registration and recovery share startup and can retry failure',
+      () async {
     final gate = Completer<void>();
     var starts = 0;
     final initialize = PhotoCloudInitializer(() async {
@@ -47,9 +69,9 @@ void main() {
     final second = expectLater(initialize(), throwsStateError);
     gate.completeError(StateError('initialization failed'));
     await Future.wait([first, second]);
-    expect(starts,1);
+    expect(starts, 1);
     await initialize();
-    expect(starts,2);
+    expect(starts, 2);
   });
 
   late Directory root;
@@ -102,5 +124,105 @@ void main() {
     await store.delete('one');
     expect(await run(), isTrue);
     expect(cloud.calls, isEmpty);
+  });
+
+  test('initial resolve schedules then sends now by default', () async {
+    final meal = (await store.load()).single;
+    final result =
+        await resolveEstimate(store, meal, cloud, () => now, initial: true);
+    expect(result['mealName'], isNotNull);
+    expect(cloud.scheduleCalls, [attempt.id]);
+    expect(cloud.calls, ['photo']);
+  });
+
+  test(
+      'an offline-queued dispatch waits without an immediate request and '
+      'keeps the attempt id', () async {
+    cloud.dispatch = EstimateDispatch.queuedOffline;
+    final meal = (await store.load()).single;
+    await expectLater(
+        resolveEstimate(store, meal, cloud, () => now, initial: true),
+        throwsA(isA<EstimateWaiting>()));
+    expect(cloud.calls, isEmpty);
+    final stored = (await store.load()).single;
+    expect(stored.attempt?.id, attempt.id);
+    expect(await run(), isTrue);
+    expect(cloud.scheduleCalls, [attempt.id]);
+    expect(cloud.calls, ['status', 'photo']);
+  });
+
+  test('a scheduling failure still sends now', () async {
+    cloud.scheduleError = StateError('workmanager unavailable');
+    final meal = (await store.load()).single;
+    final result =
+        await resolveEstimate(store, meal, cloud, () => now, initial: true);
+    expect(result['mealName'], isNotNull);
+    expect(cloud.calls, ['photo']);
+  });
+
+  for (final offline in [true, false]) {
+    test(
+        'WorkManager request uses the right priority, delay and ID (offline: $offline)',
+        () async {
+      final tasks = _Tasks();
+      await registerEstimateTask(tasks, attempt.id, offline: offline);
+      final call = tasks.registration;
+      expect(call.positionalArguments,
+          ['tier1-photo-estimate-${attempt.id}', 'tier1-photo-estimate']);
+      final args = call.namedArguments;
+      expect(args[#expedited], offline);
+      expect(args[#outOfQuotaPolicy],
+          offline ? OutOfQuotaPolicy.runAsNonExpeditedWorkRequest : null);
+      expect(args[#initialDelay],
+          offline ? Duration.zero : const Duration(seconds: 15));
+      expect(args[#existingWorkPolicy], ExistingWorkPolicy.keep);
+      expect(args[#inputData], {'attempt': attempt.id});
+      expect((args[#constraints] as Constraints).networkType,
+          NetworkType.connected);
+    });
+  }
+
+  group('decideEstimateDispatch scheduling policy', () {
+    test('a fast offline hint queues without touching the online schedule',
+        () async {
+      final calls = <String>[];
+      final result = await decideEstimateDispatch('a1',
+          offlineHint: () async => true,
+          queueOffline: (id) async => calls.add('queue:$id'),
+          scheduleOnline: (id) async => calls.add('online:$id'));
+      expect(result, EstimateDispatch.queuedOffline);
+      expect(calls, ['queue:a1']);
+    });
+
+    test('an online hint uses the normal schedule', () async {
+      final calls = <String>[];
+      final result = await decideEstimateDispatch('a1',
+          offlineHint: () async => false,
+          queueOffline: (id) async => calls.add('queue:$id'),
+          scheduleOnline: (id) async => calls.add('online:$id'));
+      expect(result, EstimateDispatch.sendNow);
+      expect(calls, ['online:a1']);
+    });
+
+    test('a failed hint falls back to the online schedule', () async {
+      final calls = <String>[];
+      final result = await decideEstimateDispatch('a1',
+          offlineHint: () async => throw StateError('plugin failure'),
+          queueOffline: (id) async => calls.add('queue:$id'),
+          scheduleOnline: (id) async => calls.add('online:$id'));
+      expect(result, EstimateDispatch.sendNow);
+      expect(calls, ['online:a1']);
+    });
+
+    test('a failed offline registration falls back to the online schedule',
+        () async {
+      final calls = <String>[];
+      final result = await decideEstimateDispatch('a2',
+          offlineHint: () async => true,
+          queueOffline: (id) async => throw StateError('registration failed'),
+          scheduleOnline: (id) async => calls.add('online:$id'));
+      expect(result, EstimateDispatch.sendNow);
+      expect(calls, ['online:a2']);
+    });
   });
 }

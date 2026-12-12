@@ -1,6 +1,8 @@
 package com.calorix.calorix
 
+import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -17,6 +19,7 @@ class MainActivity : FlutterActivity() {
     private var barcodeScanner: BarcodeScannerHandler? = null
 
     private val channelName = "com.calorix.calorix/system_ui"
+    private val estimateOfflineHintChannelName = "com.calorix.calorix/estimate_offline_hint"
     private var insetsController: WindowInsetsControllerCompat? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -38,6 +41,24 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            estimateOfflineHintChannelName
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "isLikelyOffline" -> result.success(isLikelyOffline())
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun isLikelyOffline(): Boolean {
+        // Older Android versions need foreground worker support for expedited jobs.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+        val manager =
+            getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+        return manager.activeNetwork == null
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {

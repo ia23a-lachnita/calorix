@@ -149,7 +149,10 @@ class _RecoveryCloud extends _Cloud implements RecoveryCloud {
   @override
   Future<String> owner({required bool signIn}) async => 'owner';
   @override
-  Future<void> schedule(String attemptId) async => scheduled = attemptId;
+  Future<EstimateDispatch> schedule(String attemptId) async {
+    scheduled = attemptId;
+    return EstimateDispatch.sendNow;
+  }
   @override
   Future<Map<String, dynamic>> request(PhotoAttempt attempt,
       {String? photoPath, required Future<bool> Function() stillCurrent}) {

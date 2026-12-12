@@ -1,3 +1,21 @@
+## Offline photo delivery — Samsung, 2026-12-12
+
+A Samsung test of `9034c0f` isolated the case where the server never receives the original photo. Wi-Fi was off when the bundled bowl was sent, Android stopped the background process, and Wi-Fi returned 11 seconds after the tap. The job remained queued. The scheduler reported `REASON_BATTERY_SAVER`. Two minutes after Send, a temporary 45-second test exemption for this package allowed a status check followed by one upload and a ready alert, all without opening Ravlo. The test exemption expired. Battery Saver stayed on. No permanent exemption is part of the app.
+
+The research and plan review in `ravlo-offline-upload-20261212` cleared a network-constrained [expedited work request](https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work) for explicitly approved offline sends on Android 12+. Use the previous scheduling path when online or when Android cannot provide a reliable hint. Keep the existing ten-minute consent deadline, revision check, owner check and server deduplication. Scheduling remains subject to Android quota and power management.
+
+The implementation review passed with no required fixes. A registration test caught the missing expedited flag before deployment. Both the fast and regular request tests now check priority, network constraint, delay, unique work policy and input. The 69 focused tests and Tier1 analyzer passed.
+
+### Offline editing attempts
+
+2026-12-12T19:39:17+01:00 · claude-sonnet-5 · Timeout at 420s (exit 124). Partial tests and implementation, no completed verification. The registration omitted the required expedited flag. Using standing direct fallback to finish.
+
+2026-12-12T19:32:10+01:00 · qwen3.7-max · Provider access. API Error: 400 Access denied, please make sure your account is in good standing. For details, see: https://www.alibabacloud.com/help/en/model-studio/error-code#overdue-payment
+
+2026-12-12T19:31:56+01:00 · grok-4.7 · Authentication. Error: Not signed in. To authenticate without a browser, run: grok login --device-code
+
+2026-12-12T19:31:52+01:00 · opencode/deepseek-v4.1-flash-free · Timeout during source inspection. Killed after 210s plus 8s grace with exit 137. No provider error or edits. Remaining route bound 420s each.
+
 ## Samsung estimate alerts deployed and verified — 2026-12-12
 
 The [signed Android test build](https://github.com/ia23a-lachnita/calorix/actions/runs/49006750635) from `9034c0f` passed both GitHub checks, including 1,277 Flutter tests and 5,386 backend tests with one skip in each suite. All 60 local recovery, alert, export and workflow tests passed. The Samsung received an in-place update with the expected signing certificate and installed checksum.

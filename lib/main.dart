@@ -3,6 +3,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:workmanager/workmanager.dart';
 import 'features/tier1/estimate_alerts.dart';
 import 'features/tier1/estimate_recovery.dart';
+import 'features/tier1/estimate_schedule.dart';
 import 'features/tier1/local_meal_store.dart';
 import 'features/tier1/tier1_app.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -34,21 +35,16 @@ final _initializePhotoCloud = PhotoCloudInitializer(() async {
   }
 }).call;
 
-const _estimateTask = 'tier1-photo-estimate';
-
 final _alerts = EstimateAlerts.android(_initializePhotoCloud);
 
 FirebaseRecoveryCloud _photoCloud() =>
     FirebaseRecoveryCloud(_initializePhotoCloud, (id) async {
-      await Workmanager().initialize(_estimateDispatcher);
-      await Workmanager().registerOneOffTask(
-        '$_estimateTask-$id',
-        _estimateTask,
-        inputData: {'attempt': id},
-        existingWorkPolicy: ExistingWorkPolicy.keep,
-        constraints: Constraints(networkType: NetworkType.connected),
-        initialDelay: const Duration(seconds: 15),
-      );
+      final manager = Workmanager();
+      await manager.initialize(_estimateDispatcher);
+      return decideEstimateDispatch(id,
+          offlineHint: offlineDispatchHint,
+          queueOffline: (id) => registerEstimateTask(manager, id, offline: true),
+          scheduleOnline: (id) => registerEstimateTask(manager, id, offline: false));
     }, alertToken: _alerts.tokenForSubmit);
 
 @pragma('vm:entry-point')
@@ -56,7 +52,7 @@ void _estimateDispatcher() {
   WidgetsFlutterBinding.ensureInitialized();
   Workmanager().executeTask((task, input) async {
     final id = input?['attempt'];
-    if (task != _estimateTask || id is! String) return true;
+    if (task != estimateTask || id is! String) return true;
     final documents = await getApplicationDocumentsDirectory();
     final store = Tier1MealStore(Directory('${documents.path}/tier1'));
     return backgroundEstimate(store, id, _photoCloud(), DateTime.now);

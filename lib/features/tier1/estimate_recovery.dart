@@ -29,9 +29,11 @@ class PhotoCloudInitializer {
       });
 }
 
+enum EstimateDispatch { sendNow, queuedOffline }
+
 abstract interface class RecoveryCloud implements Tier1Cloud {
   Future<String> owner({required bool signIn});
-  Future<void> schedule(String attemptId);
+  Future<EstimateDispatch> schedule(String attemptId);
   Future<Map<String, dynamic>> request(PhotoAttempt attempt,
       {String? photoPath, required Future<bool> Function() stillCurrent});
 }
@@ -41,10 +43,11 @@ class FirebaseRecoveryCloud extends FirebaseTier1Cloud
   FirebaseRecoveryCloud(super.initialize, this.scheduleBackup,
       {this.alertToken});
   final Future<String?> Function()? alertToken;
-  final Future<void> Function(String) scheduleBackup;
+  final Future<EstimateDispatch> Function(String) scheduleBackup;
 
   @override
-  Future<void> schedule(String attemptId) => scheduleBackup(attemptId);
+  Future<EstimateDispatch> schedule(String attemptId) =>
+      scheduleBackup(attemptId);
 
   @override
   Future<String> owner({required bool signIn}) async {
@@ -124,12 +127,14 @@ Future<Map<String, dynamic>> resolveEstimate(Tier1MealStore store,
     throw const AnalysisFailure(EstimateFailure.auth);
   }
   if (initial) {
+    var dispatch = EstimateDispatch.sendNow;
     try {
-      await cloud.schedule(attempt.id);
+      dispatch = await cloud.schedule(attempt.id);
     } catch (_) {
       // Even if scheduling is unavailable, finish the active request and
       // leave its ID available to a cold launch.
     }
+    if (dispatch == EstimateDispatch.queuedOffline) throw const EstimateWaiting();
   }
   var send = initial && !statusOnly;
   var sent = false;
