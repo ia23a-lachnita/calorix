@@ -1,4 +1,13 @@
-## Offline photo delivery — Samsung, 2026-12-12
+## Offline photo delivery verified on Samsung — 2026-12-12
+
+The [signed arm64 build](https://github.com/ia23a-lachnita/calorix/actions/runs/49014324336) from `e2dab76` passed 1,290 Flutter tests and 5,386 backend tests with one skipped in each suite. The installed APK matched the expected SHA-256 checksum and test signing certificate. No backend change was needed.
+
+- **Offline.** On the SM-G780G with Battery Saver and the VPN on, Wi-Fi off and no SIM, Send at 20:31:13 CET queued an expedited job. Android granted maximum priority. Home backgrounded Ravlo. Android kept the active worker alive through an ordinary process kill request. Wi-Fi was restored without a manual power exemption. The server received one status check and one photo. The phone posted the alert at 20:31:44. At 23:57, after confirming the process was gone, tapping the alert fetched the saved 577 kcal meal using one status check. This shows that the ten-minute upload deadline does not prevent reading a saved result later.
+- **Online.** The same build sent the sample at 23:58:08. The process was gone by 23:58:11. The alert was present at 23:58:16 and opened the saved 599 kcal meal. The server recorded one upload and two status checks. The estimates differ across independent submissions of the same image. Neither is a weighed reference.
+
+Both tests used the phone's existing Firebase identity. These checks do not establish first-use offline sign-in, recovery from a Settings force-stop, or delivery after the expedited quota runs out. The sample file and local test meals were removed. Wi-Fi, Battery Saver, the VPN and alerts remain enabled. The prior foreground app was restored.
+
+### Earlier offline checks
 
 A Samsung test of `9034c0f` isolated the case where the server never receives the original photo. Wi-Fi was off when the bundled bowl was sent, Android stopped the background process, and Wi-Fi returned 11 seconds after the tap. The job remained queued. The scheduler reported `REASON_BATTERY_SAVER`. Two minutes after Send, a temporary 45-second test exemption for this package allowed a status check followed by one upload and a ready alert, all without opening Ravlo. The test exemption expired. Battery Saver stayed on. No permanent exemption is part of the app.
 
