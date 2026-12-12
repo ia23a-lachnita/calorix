@@ -1,6 +1,17 @@
-## Recover Android photo estimates — 2026-12-11
+## Android photo recovery shipped — 2026-12-12
 
-This branch requires both `cleanTier1Estimates` and `recoverTier1Meal` in us-central1 before using its Android APK. No production changes have been made. Keep the original `analyzeTier1Meal` available for existing clients. Confirm the target project, cleanup schedule and server-only rules before rollout. Test the signed build with the bundled bowl, background the app after Send photo, confirm the old PID is gone, reopen Today and verify exactly one result. Also check deletion while offline. No notification settings change is needed.
+The [signed arm64 test build](https://github.com/ia23a-lachnita/calorix/actions/runs/48878424370) from `78411b9` passed CI. The Samsung SM-G780G received an in-place update with the expected checksum and signing certificate.
+
+Only `recoverTier1Meal` and `cleanTier1Estimates` were deployed to us-central1. The five existing deployment hashes stayed unchanged. Cloud Scheduler is enabled hourly. A signed-out status check returned HTTP 401. The deployed Firestore rules differ from the local copy, but neither grants client access to the recovery collection. No rules were deployed.
+
+- Android stopped the background process while the 10.8-second request was in progress. The server recorded one photo submission and two status checks. A cold launch showed one 587 kcal meal with rice, chicken and broccoli. A second cold launch showed the same meal.
+- A separate re-estimate of the same bundled bowl tested pressing Home immediately. The server received one photo after the launcher became visible and returned a result while Ravlo was in the background. The editor showed a saved 520 kcal estimate after resuming.
+
+The test meal and sample file were removed. This was a recovery check without a weighed reference. The offline and deletion cases were covered locally. Notifications were outside the test.
+
+## Implementation notes — 2026-12-11
+
+Keep `analyzeTier1Meal` available for existing clients.
 
 After per-photo approval the Android client binds a random attempt ID to the current Firebase account and saved revision. WorkManager receives just that ID. It checks status before attempting a missing upload within ten minutes. On launch, resume or Check estimate the app can retrieve the result and update the original meal only if the revision still matches. Existing boolean-only pending records need a fresh decision. No scale entries are sent.
 

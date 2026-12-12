@@ -3,6 +3,10 @@
 Rules for any UI work: `/home/agent-runner/projects/_ui-review/RUBRIC.md`. Habits:
 `/home/agent-runner/projects/_ui-review/REASONING_HABITS.md`. Both apply on top of AGENTS.md. They do not replace its gates.
 
+## Status — Android photo recovery (2026-12-12)
+
+The [Samsung recovery checks](implementation-status.md#android-photo-recovery-shipped--2026-12-12) passed on signed build `78411b9`. Both Firebase functions are live. The December 11 interruption below describes the previous build. Old pending records without a request ID still require an explicit choice to send the photo again.
+
 ## Status — scanner, measurements and background estimates (2026-12-11)
 
 The Samsung Ravlo photo importer and Swiss Shopping's PWA photo importer both decoded EAN-13 `5449000131805` from the same PNG. The PWA check used Chromium's ZXing-WASM fallback. Live-camera speed and difficult-code detection remain unbenchmarked. Ravlo looks up packaged nutrition by product identifier. The active meal-analysis response contains no verified transcription of a printed nutrition table or positions for individual foods.
