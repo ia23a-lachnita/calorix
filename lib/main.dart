@@ -52,10 +52,19 @@ void _estimateDispatcher() {
   WidgetsFlutterBinding.ensureInitialized();
   Workmanager().executeTask((task, input) async {
     final id = input?['attempt'];
-    if (task != estimateTask || id is! String) return true;
+    if (id is! String || (task != estimateTask && task != queuedEstimateTask)) {
+      return true;
+    }
     final documents = await getApplicationDocumentsDirectory();
     final store = Tier1MealStore(Directory('${documents.path}/tier1'));
-    return backgroundEstimate(store, id, _photoCloud(), DateTime.now);
+    Future<bool> check() =>
+        backgroundEstimate(store, id, _photoCloud(), DateTime.now);
+    if (task == estimateTask) return check();
+    return runQueuedEstimate(
+      checkOffline: noVisibleTransport,
+      checkEstimate: check,
+      pause: (duration) => Future<void>.delayed(duration),
+    );
   });
 }
 

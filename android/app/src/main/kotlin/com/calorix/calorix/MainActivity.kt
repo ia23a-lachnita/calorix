@@ -1,8 +1,6 @@
 package com.calorix.calorix
 
-import android.content.Context
 import android.content.Intent
-import android.net.ConnectivityManager
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -47,18 +45,11 @@ class MainActivity : FlutterActivity() {
             estimateOfflineHintChannelName
         ).setMethodCallHandler { call, result ->
             when (call.method) {
-                "isLikelyOffline" -> result.success(isLikelyOffline())
+                // Older versions require foreground support in the worker.
+                "canExpedite" -> result.success(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
                 else -> result.notImplemented()
             }
         }
-    }
-
-    private fun isLikelyOffline(): Boolean {
-        // Older Android versions need foreground worker support for expedited jobs.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
-        val manager =
-            getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
-        return manager.activeNetwork == null
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {

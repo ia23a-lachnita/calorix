@@ -6,6 +6,10 @@ The research and plan review in `ravlo-offline-upload-20261212` cleared a networ
 
 The implementation review passed with no required fixes. A registration test caught the missing expedited flag before deployment. Both the fast and regular request tests now check priority, network constraint, delay, unique work policy and input. The 69 focused tests and Tier1 analyzer passed.
 
+[Test build afff56c](https://github.com/ia23a-lachnita/calorix/actions/runs/49011661149) passed CI. On the Samsung, disabling Wi-Fi left the VPN marked validated but with no underlying transport. The first implementation checked only whether there was an active network. It chose the ordinary delayed backup, and processing resumed only on reopen. The test meal was removed.
+
+The follow-up checks the transport list instead. A VPN alone can mask lost connectivity. Android can still start work while the tunnel has no route, so the queued worker checks briefly for connectivity before querying status. The wait is bounded in case a working VPN hides the transport. A transient failure allows one additional status-first check before normal system backoff. No VPN settings change. The same research and implementation review cleared the update. All 73 focused tests and Tier1 analysis passed.
+
 ### Offline editing attempts
 
 2026-12-12T19:39:17+01:00 · claude-sonnet-5 · Timeout at 420s (exit 124). Partial tests and implementation, no completed verification. The registration omitted the required expedited flag. Using standing direct fallback to finish.

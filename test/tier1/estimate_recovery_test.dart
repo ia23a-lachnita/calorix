@@ -6,6 +6,7 @@ import 'package:calorix/features/tier1/local_meal.dart';
 import 'package:calorix/features/tier1/local_meal_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workmanager/workmanager.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'support/portion_fixtures.dart';
 
 class _Tasks implements Workmanager {
@@ -160,6 +161,68 @@ void main() {
     expect(cloud.calls, ['photo']);
   });
 
+  test('a VPN alone can mask a disconnected phone', () {
+    expect(likelyOffline([ConnectivityResult.none]), isTrue);
+    expect(likelyOffline([ConnectivityResult.vpn]), isTrue);
+    for (final path in [
+      ConnectivityResult.wifi,
+      ConnectivityResult.mobile,
+      ConnectivityResult.ethernet
+    ]) {
+      expect(likelyOffline([ConnectivityResult.vpn, path]), isFalse);
+      expect(likelyOffline([path]), isFalse);
+    }
+  });
+
+  test(
+      'queued worker waits for a path and checks the same request again on transient failure',
+      () async {
+    var probes = 0;
+    final waits = <Duration>[];
+    final done = await runQueuedEstimate(
+        checkOffline: () async => ++probes <= 2,
+        pause: (duration) async => waits.add(duration),
+        checkEstimate: () async {
+          cloud.state = cloud.calls.isEmpty ? 'offline' : 'missing';
+          return run();
+        });
+    expect(done, isTrue);
+    expect(probes, 3);
+    expect(waits, [
+      const Duration(seconds: 1),
+      const Duration(seconds: 1),
+      const Duration(seconds: 2)
+    ]);
+    expect(cloud.calls, ['status', 'status', 'photo']);
+    expect(cloud.scheduleCalls, isEmpty);
+  });
+
+  test('a VPN hiding transport cannot hang a worker or bypass expiry',
+      () async {
+    var waits = 0;
+    final done = await runQueuedEstimate(
+        checkOffline: () async => true,
+        pause: (_) async {
+          waits++;
+        },
+        checkEstimate: () => run(10));
+    expect(done, isTrue);
+    expect(waits, 30);
+    expect(cloud.calls, isEmpty);
+  });
+
+  test(
+      'worker falls back to status on plugin errors and bounds transient retries',
+      () async {
+    cloud.state = 'offline';
+    final done = await runQueuedEstimate(
+        checkOffline: () async => throw StateError('plugin'),
+        pause: (_) async {},
+        checkEstimate: () => run());
+    expect(done, isFalse);
+    expect(cloud.calls, ['status', 'status']);
+  });
+
   for (final offline in [true, false]) {
     test(
         'WorkManager request uses the right priority, delay and ID (offline: $offline)',
@@ -167,8 +230,10 @@ void main() {
       final tasks = _Tasks();
       await registerEstimateTask(tasks, attempt.id, offline: offline);
       final call = tasks.registration;
-      expect(call.positionalArguments,
-          ['tier1-photo-estimate-${attempt.id}', 'tier1-photo-estimate']);
+      expect(call.positionalArguments, [
+        'tier1-photo-estimate-${attempt.id}',
+        offline ? 'tier1-photo-queued' : 'tier1-photo-estimate'
+      ]);
       final args = call.namedArguments;
       expect(args[#expedited], offline);
       expect(args[#outOfQuotaPolicy],
