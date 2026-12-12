@@ -28,11 +28,11 @@ import 'shared/services/seed_data_service.dart';
 
 const _useEmulator = bool.fromEnvironment('USE_EMULATOR', defaultValue: false);
 
-Future<void> _initializePhotoCloud() async {
+final _initializePhotoCloud = PhotoCloudInitializer(() async {
   if (Firebase.apps.isEmpty) {
     await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   }
-}
+}).call;
 
 const _estimateTask = 'tier1-photo-estimate';
 

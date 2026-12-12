@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:calorix/features/tier1/estimate_alerts.dart';
 import 'package:calorix/features/tier1/local_meal.dart';
 import 'package:calorix/features/tier1/meal_export.dart';
-import 'package:calorix/features/tier1/photo_attempt.dart';
+import 'package:calorix/features/tier1/estimate_recovery.dart';
 import 'package:calorix/features/tier1/pilot_support_screens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,9 +15,43 @@ import 'support/portion_fixtures.dart';
 
 class _Saved extends Tier1MealStore {
   _Saved(this.meal) : super(Directory('.'));
-  final Tier1Meal meal;
+  Tier1Meal meal;
+  @override
+  Future<bool> replaceIfRevision(Tier1Meal next, int expected) async {
+    if (meal.revision != expected) return false;
+    meal = next.withRevision(expected + 1);
+    return true;
+  }
+
   @override
   Future<List<Tier1Meal>> load() async => [meal];
+}
+
+class _ColdCloud implements RecoveryCloud {
+  _ColdCloud(this.state);
+  final String state;
+  final requests = <String>[];
+  int starts = 0;
+
+  @override
+  Future<String> owner({required bool signIn}) async {
+    if (++starts == 1) throw StateError('initialization failed');
+    return 'uid';
+  }
+
+  @override
+  Future<Map<String, dynamic>> request(PhotoAttempt attempt,
+      {String? photoPath,
+      required Future<bool> Function() stillCurrent}) async {
+    requests.add(photoPath == null ? 'status' : 'upload');
+    return {'state': state, 'estimate': portionAnalysis()};
+  }
+
+  @override
+  Future<void> schedule(String id) => throw StateError('unexpected schedule');
+  @override
+  Future<Map<String, dynamic>> analyze(String path, {required bool consent}) =>
+      throw StateError('unexpected analysis');
 }
 
 class _Device implements AlertDevice {
@@ -146,6 +180,35 @@ void main() {
     await pumpEventQueue();
     expect(opened, hasLength(2));
   });
+  for (final state in ['ready', 'missing']) {
+    testWidgets('tap after startup failure checks status only: $state',
+        (t) async {
+      final live = PhotoAttempt.create('uid', DateTime.now(), 1);
+      final store = _Saved(pending.withAttempt(live));
+      final cloud = _ColdCloud(state);
+      final device = _Device()
+        ..permission = true
+        ..optedIn = true;
+      await t.pumpWidget(Tier1App(
+          store: store,
+          camera: FakeCameraService(),
+          cloud: cloud,
+          alerts: EstimateAlerts(device)));
+      await t.pumpAndSettle();
+      expect(cloud.starts, 1);
+      expect(cloud.requests, isEmpty);
+      device.tap!(live.id);
+      await t.pumpAndSettle();
+      expect(cloud.requests, ['status']);
+      if (state == 'ready') {
+        expect(store.meal.completedAttemptId, live.id);
+        expect(find.text('Check estimate'), findsNothing);
+      } else {
+        expect(store.meal.attempt?.id, live.id);
+        expect(find.text('Check estimate'), findsOneWidget);
+      }
+    });
+  }
   for (final cold in [true, false]) {
     testWidgets('alert opens matching saved meal once (cold: $cold)',
         (t) async {

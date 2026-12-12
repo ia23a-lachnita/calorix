@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:calorix/features/tier1/estimate_recovery.dart';
 import 'package:calorix/features/tier1/local_meal.dart';
@@ -36,6 +37,21 @@ class _Cloud implements RecoveryCloud {
 }
 
 void main() {
+  test('alert registration and recovery share startup and can retry failure',() async {
+    final gate = Completer<void>();
+    var starts = 0;
+    final initialize = PhotoCloudInitializer(() async {
+      if (++starts == 1) await gate.future;
+    });
+    final first = expectLater(initialize(), throwsStateError);
+    final second = expectLater(initialize(), throwsStateError);
+    gate.completeError(StateError('initialization failed'));
+    await Future.wait([first, second]);
+    expect(starts,1);
+    await initialize();
+    expect(starts,2);
+  });
+
   late Directory root;
   late Tier1MealStore store;
   late PhotoAttempt attempt;

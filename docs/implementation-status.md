@@ -1,3 +1,25 @@
+## Samsung estimate alert follow-up — 2026-12-12
+
+The owner has given standing approval to deploy Ravlo changes and test them on the dedicated Samsung without asking for each release. Verify the target, tests and security review as before. Check the phone's foreground app, idle time and ARTEMIS tasks first. Yield to another session if it is using the device.
+
+Only `recoverTier1Meal` changed in `calorix-xurschnell` (us-central1). Revision `recovertier1meal-00002-mec` became active and the six other deployment hashes stayed unchanged. The signed `4e8fcd3` build installed in place with its expected checksum. An opt-in through Profile showed the Android permission prompt. With the app process gone, the generic alert arrived about 13 seconds after sending the bundled bowl. A second process kill before tapping the notification reproduced a cold-start failure. The editor opened the right meal but showed Check estimate. No request reached the recovery endpoint at that tap. Relaunching recovered 597 kcal with a status check. The test meal was removed.
+
+The follow-up review in `ravlo-estimate-notifications-20261212` cleared sharing concurrent Firebase initialization and performing a status-only recheck on an alert tap when the startup check already failed. The first run alone does not establish the exact initialization error.
+
+The regression tests reproduced both a skipped status check and a second race where a ready result was saved after the editor loaded pending data but before the route mounted. The editor now observes the operation it opened with. An alert-triggered recheck cannot upload the photo when the server has no record.
+
+### Follow-up review and editing attempts
+
+Implementation review, gemini-3.8-flash, HTTP 503. Failed after 3 attempts. Last error: This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later. The gemini-3.7-flash fallback completed the implementation review with agreement and no required fixes.
+
+2026-12-12T18:50:31+01:00 · claude-sonnet-5 · Quota. You've hit your 5-hour limit · resets 7pm (Europe/Zurich). No worker edits. Using standing direct fallback.
+
+2026-12-12T18:50:00+01:00 · qwen3.7-max · Provider access. API Error: 400 Access denied, please make sure your account is in good standing. For details, see: https://www.alibabacloud.com/help/en/model-studio/error-code#overdue-payment
+
+2026-12-12T18:49:47+01:00 · grok-4.7 · Authentication. Error: Not signed in. To authenticate without a browser, run: grok login --device-code
+
+2026-12-12T18:49:43+01:00 · opencode/deepseek-v4.1-flash-free · Timeout. Killed at the 180s bound plus 8s grace (exit 137). No edits or provider error. Follow-up routes have 180s each.
+
 ## Estimate alerts — 2026-12-12
 
 Branch `feat/estimate-ready-alerts` starts at `8299936`. The notification change needs both the Android build and an update to `recoverTier1Meal`. The deployed recovery function continues to support older clients. No production update or Samsung preference change is part of the local checks.
@@ -10,7 +32,7 @@ The implementation and security review in `ravlo-estimate-notifications-20261212
 
 The 360 × 800 Flutter runtime screenshots showed the full preference in light and dark mode. The local workflow run passed 55 tests and the local Tier1 backend run passed 74. The Pi's full backend run failed on temporary Git fixture commits rejected by its global commit hook and on temporary paths and permissions. All ten targeted path and permission checks passed after normalizing the temporary directory and using the default file creation mask. The global hook remained enabled. GitHub verified all 100 backend test files.
 
-The signed build has not been installed on the Samsung. A live delivery check still needs explicit approval for the recovery function update, installation, a notification permission change and a test photo. No live alert has been verified.
+The subsequent deployment and device results are recorded above.
 
 ### Editing attempts
 

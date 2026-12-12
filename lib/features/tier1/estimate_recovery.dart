@@ -15,6 +15,20 @@ import 'tier1_cloud.dart';
 
 export 'photo_attempt.dart';
 
+/// Alert registration and pending meals can reach Firebase on the same frame.
+/// Share only the in-flight call so a failed startup can be tried again.
+class PhotoCloudInitializer {
+  PhotoCloudInitializer(this._initialize);
+
+  final Future<void> Function() _initialize;
+  Future<void>? _pending;
+
+  Future<void> call() => _pending ??=
+      Future<void>.sync(_initialize).whenComplete(() {
+        _pending = null;
+      });
+}
+
 abstract interface class RecoveryCloud implements Tier1Cloud {
   Future<String> owner({required bool signIn});
   Future<void> schedule(String attemptId);
@@ -90,7 +104,7 @@ class EstimateWaiting implements Exception {
 /// an estimate, using the exact revision saved before dispatch.
 Future<Map<String, dynamic>> resolveEstimate(Tier1MealStore store,
     Tier1Meal meal, RecoveryCloud cloud, DateTime Function() now,
-    {bool initial = false, bool background = false}) async {
+    {bool initial = false, bool background = false, bool statusOnly = false}) async {
   final attempt = meal.attempt!;
   Future<bool> current() async => (await store.load()).any((saved) =>
       saved.id == meal.id &&
@@ -117,7 +131,7 @@ Future<Map<String, dynamic>> resolveEstimate(Tier1MealStore store,
       // leave its ID available to a cold launch.
     }
   }
-  var send = initial;
+  var send = initial && !statusOnly;
   var sent = false;
   for (var check = 0; check < 31; check++) {
     if (send) {
@@ -140,6 +154,7 @@ Future<Map<String, dynamic>> resolveEstimate(Tier1MealStore store,
         }
         return value;
       case 'missing':
+        if (statusOnly) throw const EstimateWaiting();
         send = true;
       case 'processing':
         if (background || check == 30) throw const EstimateWaiting();
@@ -185,16 +200,19 @@ Future<bool> backgroundEstimate(Tier1MealStore store, String id,
 }
 
 MealAnalysisOperation recoverEstimate(Tier1MealStore store, Tier1Meal meal,
-    RecoveryCloud cloud, DateTime Function() now) {
+    RecoveryCloud cloud, DateTime Function() now,
+    {bool statusOnly = false}) {
   final claim = MealAnalysisOperations.claim(store, meal.id);
   if (claim.isOwner) {
-    unawaited(_recover(store, meal, cloud, now, claim.operation));
+    unawaited(_recover(store, meal, cloud, now, claim.operation,
+        statusOnly: statusOnly));
   }
   return claim.operation;
 }
 
 Future<void> _recover(Tier1MealStore store, Tier1Meal meal, RecoveryCloud cloud,
-    DateTime Function() now, MealAnalysisOperation operation) async {
+    DateTime Function() now, MealAnalysisOperation operation,
+    {required bool statusOnly}) async {
   var outcome = const MealAnalysisOutcome(MealAnalysisOutcomeKind.failed,
       message: EstimateWaiting.message);
   var revision = meal.revision;
@@ -202,7 +220,8 @@ Future<void> _recover(Tier1MealStore store, Tier1Meal meal, RecoveryCloud cloud,
     Tier1Meal next;
     AnalysisFailure? failure;
     try {
-      final result = await resolveEstimate(store, meal, cloud, now);
+      final result = await resolveEstimate(store, meal, cloud, now,
+          statusOnly: statusOnly);
       next = meal.withAnalysis(result, at: now());
     } on AnalysisFailure catch (error) {
       failure = error;

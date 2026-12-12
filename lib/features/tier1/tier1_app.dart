@@ -274,7 +274,17 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
     if (store == null) return;
     try {
       final meal = alertMeal(await store.load(), id);
-      if (meal != null && canOpen()) await _open(meal, allowRoute: canOpen);
+      if (meal == null || !canOpen() || _openingMeal) return;
+      // A cold launch may have finished its first check before the tap arrives.
+      // Ask for the existing result only. The editor joins any active check.
+      final cloud = widget.cloud;
+      if (meal.attempt != null && cloud is RecoveryCloud &&
+          MealAnalysisOperations.active(store, meal.id) == null) {
+        final operation = recoverEstimate(store, meal, cloud, widget.clock.now,
+            statusOnly: true);
+        unawaited(_refreshAfterAnalysis(store, operation));
+      }
+      await _open(meal, allowRoute: canOpen);
     } on FileSystemException {
       // The normal history refresh handles unavailable storage.
     } on FormatException {
@@ -349,6 +359,9 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
       bool Function()? allowRoute,
       _CaptureFlight? captureFlight}) async {
     if (_store == null || _error != null) return;
+    // A fast status response can finish after load() returns the pending
+    // snapshot but before the editor mounts. Keep its completion observable.
+    final openingAnalysis = MealAnalysisOperations.active(_store!, meal.id);
     var openedMeal = meal;
     if (meal.revision > 0) {
       try {
@@ -377,6 +390,10 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
     final route = MaterialPageRoute<void>(
         builder: (_) => _MealEditor(
             meal: openedMeal,
+            openingAnalysis: openedMeal.attempt != null &&
+                    openedMeal.attempt?.id == meal.attempt?.id
+                ? openingAnalysis
+                : null,
             store: _store!,
             targets: _targets,
             cloud: widget.cloud,
@@ -1269,6 +1286,7 @@ class _CaptureRingPainter extends CustomPainter {
 class _MealEditor extends StatefulWidget {
   const _MealEditor(
       {required this.meal,
+      this.openingAnalysis,
       required this.store,
       required this.targets,
       this.cloud,
@@ -1282,6 +1300,7 @@ class _MealEditor extends StatefulWidget {
       this.captureFlight,
       this.onCaptureFlightCancelled});
   final Tier1Meal meal;
+  final MealAnalysisOperation? openingAnalysis;
   final Clock clock;
   final Tier1MealStore store;
   final Tier1Targets targets;
@@ -1350,7 +1369,8 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
     _readPhotoBarcode();
     if (_meal.hasPendingPreparationQuestion) _trace('preparation_available');
     final activeAnalysis =
-        MealAnalysisOperations.active(widget.store, _meal.id);
+        MealAnalysisOperations.active(widget.store, _meal.id) ??
+            widget.openingAnalysis;
     if (activeAnalysis != null) {
       _initialOfferConsumed = true;
       _joinAnalysis(activeAnalysis);
