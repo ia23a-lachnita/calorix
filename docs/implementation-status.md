@@ -1,3 +1,29 @@
+## First photo consent offline on Android — 2026-12-14
+
+The old preflight waited for anonymous sign-in before saving the user's decision. With no network and no existing session, there was nothing to resume. The new flow persists the request and schedules recovery before first sign-in. It preserves the original ten-minute upload window and checks the deadline again after image preparation. An already uploaded estimate can still be retrieved for 24 hours.
+
+A deferred request binds to the first anonymous account through a write-once hash in app-private storage. An edited or deleted meal, broken binding, or account mismatch prevents sending. Signed-in meals continue to use their exact account hash. No server change or export is needed.
+
+Plan and implementation reviews in `ravlo-first-offline-20261214` cleared the change. A widget test reproduced the missing request after offline consent. Temporary storage and a simulated cloud reproduced the failed retry and tested recovery across store instances. A further test exposed repeated retries on malformed binding bytes. All 81 focused tests and Tier1 analysis now pass. The live recovery function was active in the expected project. No changes to Firebase rules or services.
+
+### Editing and review attempts
+
+2026-12-14T18:09:58+01:00 · claude-sonnet-5 · Timeout after 600s (exit 124). No edits or provider error. Direct fallback under standing authorization.
+
+2026-12-14T17:59:48+01:00 · qwen3.7-max · Provider access. [API Error: 400 Access denied, please make sure your account is in good standing. For details, see: https://www.alibabacloud.com/help/en/model-studio/error-code#overdue-payment]
+
+2026-12-14T17:59:33+01:00 · grok-4.7 · Authentication. Error: Not signed in. To authenticate without a browser, run: grok login --device-code
+
+2026-12-14T17:59:30+01:00 · opencode/deepseek-v4.1-flash-free · Timeout reading source before edits. Killed after 210s plus 8s grace with exit 137. No provider error. Fallback bounds are 300s per route and 600s for the final route.
+
+2026-12-14T17:54:49+01:00 · gemini-3.7-flash · First offline estimate revised plan review · UNAVAILABLE. RetryError [AI_RetryError]: Failed after 3 attempts. Last error: This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.
+
+2026-12-14T17:54:32+01:00 · gemini-3.8-flash · First offline estimate revised plan review · UNAVAILABLE. RetryError [AI_RetryError]: Failed after 3 attempts. Last error: This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.
+
+2026-12-14T17:51:57+01:00 · gemini-3.7-flash · First offline estimate plan review · UNAVAILABLE. RetryError [AI_RetryError]: Failed after 3 attempts. Last error: This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.
+
+2026-12-14T17:51:38+01:00 · gemini-3.8-flash · First offline estimate plan review · UNAVAILABLE. RetryError [AI_RetryError]: Failed after 3 attempts. Last error: This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.
+
 ## Offline photo delivery verified on Samsung — 2026-12-12
 
 The [signed arm64 build](https://github.com/ia23a-lachnita/calorix/actions/runs/49014324336) from `e2dab76` passed 1,290 Flutter tests and 5,386 backend tests with one skipped in each suite. The installed APK matched the expected SHA-256 checksum and test signing certificate. No backend change was needed.

@@ -6,6 +6,11 @@ class PhotoAttempt {
   factory PhotoAttempt.create(String owner, DateTime now, int revision) =>
       PhotoAttempt._(const Uuid().v4(), owner, now.toUtc(), revision);
 
+  static const pendingAnonymous = 'pending-first-anonymous-v1';
+
+  PhotoAttempt withOwner(String hash) =>
+      PhotoAttempt._(id, hash, started, revision);
+
   final String id, owner;
   final DateTime started;
   final int revision;

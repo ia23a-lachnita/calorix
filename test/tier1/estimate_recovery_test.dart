@@ -23,15 +23,26 @@ class _Tasks implements Workmanager {
 
 class _Cloud implements RecoveryCloud {
   String account = 'owner';
+  int signIns = 0;
+  bool offline = false;
+  bool signedOut = false;
+  Future<void> Function()? duringLogin;
+  void Function()? beforeUpload;
+  final requests = <PhotoAttempt>[];
   String state = 'missing';
   final calls = <String>[];
   EstimateDispatch dispatch = EstimateDispatch.sendNow;
   Object? scheduleError;
   final scheduleCalls = <String>[];
   @override
-  Future<String> owner({required bool signIn}) async {
-    expect(signIn, isFalse);
-    return account;
+  Future<String?> owner({required bool signIn}) async {
+    if (signIn) {
+      signIns++;
+      if (offline) throw const SocketException('offline');
+      await duringLogin?.call();
+      signedOut = false;
+    }
+    return signedOut ? null : account;
   }
 
   @override
@@ -48,7 +59,9 @@ class _Cloud implements RecoveryCloud {
   Future<Map<String, dynamic>> request(PhotoAttempt attempt,
       {String? photoPath,
       required Future<bool> Function() stillCurrent}) async {
+    if (photoPath != null) beforeUpload?.call();
     expect(await stillCurrent(), isTrue);
+    requests.add(attempt);
     calls.add(photoPath == null ? 'status' : 'photo');
     if (state == 'offline') throw const SocketException('offline');
     return {
@@ -99,6 +112,115 @@ void main() {
       cloud,
       () => now.add(Duration(minutes: minutes)));
 
+  Future<Tier1Meal> firstPhoto() async {
+    cloud.account = 'a' * 64;
+    cloud.signedOut = true;
+    attempt = PhotoAttempt.create(await photoConsentOwner(store, cloud), now, 2);
+    await store.save((await store.load()).single.withAttempt(attempt));
+    return (await store.load()).single;
+  }
+
+  test('first offline photo queues before login and recovers after a retry',
+      () async {
+    final meal = await firstPhoto();
+    cloud.dispatch = EstimateDispatch.queuedOffline;
+    cloud.offline = true;
+    await expectLater(
+        resolveEstimate(store, meal, cloud, () => now, initial: true),
+        throwsA(isA<EstimateWaiting>()));
+    expect(cloud.scheduleCalls, [attempt.id]);
+    expect(cloud.signIns, 0);
+    expect(cloud.calls, isEmpty);
+    expect(await run(), isFalse);
+    cloud.offline = false;
+    expect(await run(), isTrue);
+    expect(cloud.calls, ['status', 'photo']);
+    expect(cloud.signIns, 2);
+    for (final request in cloud.requests) {
+      expect(request.toJson(), {...attempt.toJson(), 'owner': cloud.account});
+    }
+    expect((await store.load()).single.attempt!.toJson(), attempt.toJson());
+    cloud.calls.clear();
+    cloud.account = 'b' * 64;
+    expect(await run(), isTrue);
+    expect(cloud.calls, isEmpty);
+    expect(cloud.signIns, 2);
+    cloud.account = 'a' * 64;
+    cloud.state = 'ready';
+    await resolveEstimate(Tier1MealStore(root), meal, cloud,
+        () => now.add(const Duration(hours: 2)), statusOnly: true);
+    expect(cloud.calls, ['status']);
+  });
+
+  test('unbound alerts, stale meals and expired requests never start login',
+      () async {
+    final meal = await firstPhoto();
+    await expectLater(
+        resolveEstimate(store, meal, cloud, () => now, statusOnly: true),
+        throwsA(isA<EstimateWaiting>()));
+    expect(await run(10), isTrue);
+    await store.delete(meal.id);
+    expect(await run(), isTrue);
+    expect(cloud.signIns, 0);
+    expect(cloud.calls, isEmpty);
+  });
+
+  File firstOwner() => File('${root.path}/.first_anonymous_owner');
+
+  test('new consent after sign-out cannot reassign a previous attempt', () async {
+    await firstPhoto();
+    expect(await run(), isTrue);
+    cloud.calls.clear();
+    cloud.signedOut = true;
+    cloud.account = 'b' * 64;
+    expect(await run(), isTrue);
+    expect(cloud.signIns, 1);
+    expect(await photoConsentOwner(store, cloud), cloud.account);
+    expect(cloud.signIns, 2);
+    expect(await run(), isTrue);
+    expect(cloud.calls, isEmpty);
+    expect(await firstOwner().readAsString(), 'a' * 64);
+  });
+
+  test('a conflicting concurrent binding wins without being overwritten',
+      () async {
+    await firstPhoto();
+    cloud.duringLogin = () async {
+      await firstOwner().writeAsString('b' * 64, flush: true);
+    };
+    expect(await run(), isTrue);
+    expect(await firstOwner().readAsString(), 'b' * 64);
+    expect(cloud.calls, isEmpty);
+  });
+
+  test('incomplete or corrupted binding cannot send or start a new login',
+      () async {
+    await firstPhoto();
+    for (final bytes in [<int>[], [0xff], 'invalid'.codeUnits]) {
+      await firstOwner().writeAsBytes(bytes);
+      expect(await run(), isTrue);
+      expect(await firstOwner().readAsBytes(), bytes);
+    }
+    expect(cloud.signIns, 0);
+    expect(cloud.calls, isEmpty);
+  });
+
+  test('deleting a photo during sign-in stops the request', () async {
+    await firstPhoto();
+    cloud.duringLogin = () => store.delete('one');
+    expect(await run(), isTrue);
+    expect(cloud.signIns, 1);
+    expect(cloud.calls, isEmpty);
+    expect(await firstOwner().exists(), isFalse);
+  });
+
+  test('the upload deadline is enforced after preparing photo bytes', () async {
+    var time = now;
+    cloud.beforeUpload = () => time = now.add(const Duration(minutes: 10));
+    expect(await backgroundEstimate(store, attempt.id, cloud, () => time), isTrue);
+    expect(cloud.calls, ['status']);
+  });
+
   test(
       'worker sends only after a missing status and leaves the UI as sole writer',
       () async {
@@ -125,6 +247,7 @@ void main() {
     await store.delete('one');
     expect(await run(), isTrue);
     expect(cloud.calls, isEmpty);
+    expect(cloud.signIns, 0);
   });
 
   test('initial resolve schedules then sends now by default', () async {

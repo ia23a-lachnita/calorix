@@ -1928,7 +1928,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
       var preflightMeal = openingMeal.withConsent().withAnalysisPending();
       if (cloud is RecoveryCloud) {
         localWrite = false;
-        final owner = await cloud.owner(signIn: true);
+        final owner = await photoConsentOwner(store, cloud);
         localWrite = true;
         preflightMeal = preflightMeal.withAttempt(PhotoAttempt.create(
             owner, clock.now(), openingMeal.revision + 1));

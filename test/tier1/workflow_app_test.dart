@@ -147,11 +147,18 @@ class _RecoveryCloud extends _Cloud implements RecoveryCloud {
   final reply = Completer<Map<String, dynamic>>();
   String? scheduled;
   @override
-  Future<String> owner({required bool signIn}) async => 'owner';
+  Future<String?> owner({required bool signIn}) async {
+    if (signIn && firstOffline) throw const SocketException('offline');
+    return firstOffline ? null : 'owner';
+  }
+
+  bool firstOffline = false;
   @override
   Future<EstimateDispatch> schedule(String attemptId) async {
     scheduled = attemptId;
-    return EstimateDispatch.sendNow;
+    return firstOffline
+        ? EstimateDispatch.queuedOffline
+        : EstimateDispatch.sendNow;
   }
   @override
   Future<Map<String, dynamic>> request(PhotoAttempt attempt,
@@ -193,33 +200,45 @@ void main() {
     });
   }
 
-  testWidgets('consent queues one durable ID before sending and a lost reply keeps it', (t) async {
-    final store = _Store(), cloud = _RecoveryCloud();
-    await store.save(portionMeal(photo: true));
-    await t.pumpWidget(Tier1App(store: store, camera: FakeCameraService(),
-        cloud: cloud, clock: FakeClock(tz.TZDateTime.utc(2026, 11, 8, 12))));
-    await t.pumpAndSettle();
-    await t.tap(find.text('History'));
-    await t.pumpAndSettle();
-    await openSavedMeal(t, 'Portion meal');
-    await t.pumpAndSettle();
-    await visible(t, find.text('Estimate photo'));
-    await t.tap(find.text('Estimate photo'));
-    await t.pumpAndSettle();
-    expect(cloud.scheduled, isNull);
-    expect(find.textContaining('24 hours'), findsOneWidget);
-    await t.tap(find.text('Send photo'));
-    await t.pump();
-    final id = store.records.single.attempt!.id;
-    expect(cloud.scheduled, id);
-    expect(cloud.statuses, ['submit']);
-    cloud.reply.completeError(FirebaseFunctionsException(code:'unavailable',message:'lost reply'));
-    await t.pumpAndSettle();
-    expect(store.records.single.attempt?.id, id);
-    expect(find.text('Check estimate'), findsOneWidget);
-    expect(find.textContaining('interrupted'), findsNothing);
-  });
-
+  for (final firstOffline in [true, false]) {
+    testWidgets(firstOffline
+        ? 'first offline consent is saved and scheduled without signing in'
+        : 'consent queues one durable ID before sending and a lost reply keeps it',
+        (t) async {
+      final store = _Store(), cloud = _RecoveryCloud()..firstOffline = firstOffline;
+      await store.save(portionMeal(photo: true));
+      await t.pumpWidget(Tier1App(store: store, camera: FakeCameraService(),
+          cloud: cloud, clock: FakeClock(tz.TZDateTime.utc(2026, 11, 8, 12))));
+      await t.pumpAndSettle();
+      await t.tap(find.text('History'));
+      await t.pumpAndSettle();
+      await openSavedMeal(t, 'Portion meal');
+      await t.pumpAndSettle();
+      await visible(t, find.text('Estimate photo'));
+      await t.tap(find.text('Estimate photo'));
+      await t.pumpAndSettle();
+      expect(cloud.scheduled, isNull);
+      expect(find.textContaining('24 hours'), findsOneWidget);
+      await t.tap(find.text('Send photo'));
+      await t.pump();
+      final attempt = store.records.single.attempt;
+      expect(attempt, isNotNull);
+      final id = attempt!.id;
+      expect(cloud.scheduled, id);
+      if (firstOffline) {
+        expect(attempt.owner, PhotoAttempt.pendingAnonymous);
+        expect(cloud.statuses, isEmpty);
+      } else {
+        expect(cloud.statuses, ['submit']);
+        cloud.reply.completeError(FirebaseFunctionsException(
+            code: 'unavailable', message: 'lost reply'));
+      }
+      await t.pumpAndSettle();
+      expect(store.records.single.attempt?.id, id);
+      expect(find.text('Check estimate'), findsOneWidget);
+      expect(find.textContaining('interrupted'), findsNothing);
+    });
+  }
 
   testWidgets(
       'an unestimated serving shows the server reference and preserves the meal',

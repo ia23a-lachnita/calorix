@@ -32,7 +32,7 @@ class PhotoCloudInitializer {
 enum EstimateDispatch { sendNow, queuedOffline }
 
 abstract interface class RecoveryCloud implements Tier1Cloud {
-  Future<String> owner({required bool signIn});
+  Future<String?> owner({required bool signIn});
   Future<EstimateDispatch> schedule(String attemptId);
   Future<Map<String, dynamic>> request(PhotoAttempt attempt,
       {String? photoPath, required Future<bool> Function() stillCurrent});
@@ -50,13 +50,17 @@ class FirebaseRecoveryCloud extends FirebaseTier1Cloud
       scheduleBackup(attemptId);
 
   @override
-  Future<String> owner({required bool signIn}) async {
+  Future<String?> owner({required bool signIn}) async {
     await initialize();
     final auth = FirebaseAuth.instance;
     if (signIn && auth.currentUser == null) await auth.signInAnonymously();
-    final uid = auth.currentUser?.uid;
-    if (uid == null) throw const AnalysisFailure(EstimateFailure.auth);
-    return sha256.convert(utf8.encode(uid)).toString();
+    final user = auth.currentUser;
+    if (signIn && user?.isAnonymous != true) {
+      throw const AnalysisFailure(EstimateFailure.auth);
+    }
+    return user == null
+        ? null
+        : sha256.convert(utf8.encode(user.uid)).toString();
   }
 
   @override
@@ -72,10 +76,10 @@ class FirebaseRecoveryCloud extends FirebaseTier1Cloud
         // Token lookup must not prevent an upload.
       }
     }
-    if (!await stillCurrent()) throw const _Changed();
     if (await owner(signIn: false) != attempt.owner) {
       throw const AnalysisFailure(EstimateFailure.auth);
     }
+    if (!await stillCurrent()) throw const _Changed();
     final response = await FirebaseFunctions.instanceFor(region: 'us-central1')
         .httpsCallable('recoverTier1Meal',
             options: HttpsCallableOptions(
@@ -103,6 +107,49 @@ class EstimateWaiting implements Exception {
       'Your request is saved. Check the estimate again when connected.';
 }
 
+// Only the first signed-out cohort can defer authentication. Its binding is
+// private to this install and never rewritten, even by a concurrent worker.
+File _firstOwner(Tier1MealStore store) =>
+    File('${store.root.path}/.first_anonymous_owner');
+
+Future<String> photoConsentOwner(
+    Tier1MealStore store, RecoveryCloud cloud) async {
+  final owner = await cloud.owner(signIn: false);
+  if (owner != null) return owner;
+  if (!_firstOwner(store).existsSync()) return PhotoAttempt.pendingAnonymous;
+  return await cloud.owner(signIn: true) ??
+      (throw const AnalysisFailure(EstimateFailure.auth));
+}
+
+Future<PhotoAttempt> _bindFirstOwner(Tier1MealStore store, PhotoAttempt attempt,
+    RecoveryCloud cloud, DateTime Function() now,
+    {required bool statusOnly, required Future<bool> Function() current}) async {
+  final pin = _firstOwner(store);
+  const invalid = AnalysisFailure(EstimateFailure.auth);
+  final hash = RegExp(r'^[a-f0-9]{64}$');
+  if (!await pin.exists()) {
+    if (statusOnly) throw const EstimateWaiting();
+    if (!await current()) throw const _Changed();
+    if (!attempt.canSend(now())) {
+      throw const AnalysisFailure(EstimateFailure.timeout);
+    }
+    final owner = await cloud.owner(signIn: true);
+    if (owner == null || !hash.hasMatch(owner)) throw invalid;
+    if (!await current()) throw const _Changed();
+    try {
+      await pin.create(exclusive: true);
+      await pin.writeAsString(owner, flush: true);
+    } on PathExistsException {
+      // Another isolate won. Require its binding below, never overwrite it.
+    }
+  }
+  final bound = String.fromCharCodes(await pin.readAsBytes());
+  if (!hash.hasMatch(bound) || await cloud.owner(signIn: false) != bound) {
+    throw invalid;
+  }
+  return attempt.withOwner(bound);
+}
+
 /// The background isolate never writes meals.json. Only the UI process commits
 /// an estimate, using the exact revision saved before dispatch.
 Future<Map<String, dynamic>> resolveEstimate(Tier1MealStore store,
@@ -113,6 +160,9 @@ Future<Map<String, dynamic>> resolveEstimate(Tier1MealStore store,
       saved.id == meal.id &&
       saved.revision == attempt.revision &&
       saved.attempt?.id == attempt.id &&
+      saved.attempt?.owner == attempt.owner &&
+      saved.attempt?.started == attempt.started &&
+      saved.attempt?.revision == attempt.revision &&
       saved.cloudConsent &&
       saved.photoPath == meal.photoPath);
   if (!meal.cloudConsent ||
@@ -123,7 +173,8 @@ Future<Map<String, dynamic>> resolveEstimate(Tier1MealStore store,
   if (now().difference(attempt.started) >= const Duration(hours: 24)) {
     throw const AnalysisFailure(EstimateFailure.timeout);
   }
-  if (await cloud.owner(signIn: false) != attempt.owner) {
+  final pending = attempt.owner == PhotoAttempt.pendingAnonymous;
+  if (!pending && await cloud.owner(signIn: false) != attempt.owner) {
     throw const AnalysisFailure(EstimateFailure.auth);
   }
   if (initial) {
@@ -136,6 +187,10 @@ Future<Map<String, dynamic>> resolveEstimate(Tier1MealStore store,
     }
     if (dispatch == EstimateDispatch.queuedOffline) throw const EstimateWaiting();
   }
+  final request = pending
+      ? await _bindFirstOwner(store, attempt, cloud, now,
+          statusOnly: statusOnly, current: current)
+      : attempt;
   var send = initial && !statusOnly;
   var sent = false;
   for (var check = 0; check < 31; check++) {
@@ -145,8 +200,17 @@ Future<Map<String, dynamic>> resolveEstimate(Tier1MealStore store,
       }
       sent = true;
     }
-    final response = await cloud.request(attempt,
-        photoPath: send ? meal.photoPath : null, stillCurrent: current);
+    final response = await cloud.request(request,
+        photoPath: send ? meal.photoPath : null, stillCurrent: () async {
+      if (!await current()) return false;
+      // Authentication, image compression and token retrieval can take time.
+      final time = now();
+      if ((send && !attempt.canSend(time)) ||
+          time.difference(attempt.started) >= const Duration(hours: 24)) {
+        throw const AnalysisFailure(EstimateFailure.timeout);
+      }
+      return true;
+    });
     send = false;
     switch (response['state']) {
       case 'ready':
