@@ -6,6 +6,12 @@ A deferred request binds to the first anonymous account through a write-once has
 
 Plan and implementation reviews in `ravlo-first-offline-20261214` cleared the change. A widget test reproduced the missing request after offline consent. Temporary storage and a simulated cloud reproduced the failed retry and tested recovery across store instances. A further test exposed repeated retries on malformed binding bytes. All 81 focused tests and Tier1 analysis now pass. The live recovery function was active in the expected project. No changes to Firebase rules or services.
 
+The [signed arm64 test APK](https://github.com/ia23a-lachnita/calorix/actions/runs/49345570071) from `1b1ff54` passed 1,298 Flutter tests and 5,386 backend tests with one skip each. The signing certificate and installed APK checksum matched.
+
+**Samsung regression check with the existing account.** On the SM-G780G with Battery Saver and VPN enabled, Wi-Fi was off and Android reported no default network at Send (18:32:22 CET). After Home, Android kept the expedited worker alive through a kill request. Wi-Fi was re-enabled at 18:32:27. The server received a status check at 18:32:46 and one photo at 18:32:49. The alert was present by 18:33:01. Once the process was confirmed gone, tapping it opened the saved bowl (587 kcal, an estimate only) with one further status check. All three requests returned HTTP 200. The local test meal and sample file were removed, the original foreground app restored, and Wi-Fi, Battery Saver and VPN remained enabled.
+
+The Samsung supports one Android user. Fresh-install sign-in was tested with simulated authentication and real temporary storage to preserve the installed account and meals. The live check covers an existing account, ordinary process death after upload, and recovery from the notification. A Settings force-stop and depleted expedited quota remain untested.
+
 ### Editing and review attempts
 
 2026-12-14T18:09:58+01:00 · claude-sonnet-5 · Timeout after 600s (exit 124). No edits or provider error. Direct fallback under standing authorization.
