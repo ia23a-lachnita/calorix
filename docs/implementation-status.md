@@ -1,5 +1,12 @@
 ## Refresh after a background estimate finishes — 2026-12-15
 
+**Verified on Samsung.** The [signed arm64 test build](https://github.com/ia23a-lachnita/calorix/actions/runs/49616303264) from `1b78d5e` passed 1,304 Flutter tests and 5,386 backend tests with one skip each. Its certificate and installed checksum matched. The SM-G780G had Battery Saver and VPN enabled and no default network at Send. Each run logged a status check, one photo submission and one final status check, all HTTP 200.
+
+- At 19:55:28 CET the sample was sent and the editor was left untouched. After Wi-Fi returned, the editor showed the saved 617 kcal estimate by 19:55:52 without a tap or navigation.
+- At 19:56:26 a separate send was followed by Back. Today stayed open and went from zero to 581 kcal by 19:56:45. The recent meal opened with that same value. These independent estimates of a bundled sample differ. These checks cover delivery and refresh. Calorie accuracy remains unmeasured.
+
+Both local test meals and the sample image were removed. Today returned to zero. The prior foreground app was restored and Wi-Fi, Battery Saver and VPN remained enabled.
+
 **Reproduction on the signed Samsung build from `1b1ff54`.** With Battery Saver and the VPN enabled, Send at 19:07:15 CET queued the sample while the phone had no default network. The editor stayed open. After Wi-Fi returned, the server answered a status check and one photo submission, completing by 19:07:41. The editor still asked the user to check their connection. Tapping Check estimate at 19:08:01 fetched the saved result.
 
 **Force-stop check on the same build.** A second offline sample queued at 19:08:55. An Android force-stop ended the process and set the package stopped flag before Wi-Fi returned. No upload occurred until reopening Ravlo at 19:09:29. Two status checks and one upload recovered the estimate automatically. Today and History showed the same 599 kcal meal. Both local test meals and the public sample were removed.
