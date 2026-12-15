@@ -152,11 +152,11 @@ class _RecoveryCloud extends _Cloud implements RecoveryCloud {
     return firstOffline ? null : 'owner';
   }
 
-  bool firstOffline = false;
+  bool firstOffline = false, queueOffline = false;
   @override
   Future<EstimateDispatch> schedule(String attemptId) async {
     scheduled = attemptId;
-    return firstOffline
+    return firstOffline || queueOffline
         ? EstimateDispatch.queuedOffline
         : EstimateDispatch.sendNow;
   }
@@ -196,6 +196,71 @@ void main() {
         expect(saved.analysisPending, isFalse);
         expect(saved.name, change == 'edit' ? 'Portion meal' : 'Recovered bowl');
         if (change == 'edit') expect(saved.consumedFraction, .5);
+      }
+    });
+  }
+
+  for (final scenario in ['ready', 'dirty', 'missing', 'list']) {
+    testWidgets('worker completion while the app stays open: $scenario',
+        (t) async {
+      final store = _Store(), cloud = _RecoveryCloud()..queueOffline = true;
+      final ready = StreamController<String>.broadcast();
+      addTearDown(ready.close);
+      await store.save(Tier1Meal(
+          id: 'portion', capturedAt: portionDate, name: 'Portion meal',
+          photoPath: '/portion-widget-missing-photo.jpg'));
+      await t.pumpWidget(Tier1App(
+          store: store, camera: FakeCameraService(), cloud: cloud,
+          estimateReady: ready.stream,
+          clock: FakeClock(tz.TZDateTime.utc(2026, 11, 8, 12))));
+      await t.pumpAndSettle();
+      await t.tap(find.text('History'));
+      await t.pumpAndSettle();
+      await openSavedMeal(t, 'Portion meal');
+      await t.pumpAndSettle();
+      await visible(t, find.text('Estimate photo'));
+      await t.tap(find.text('Estimate photo'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Send photo'));
+      await t.pumpAndSettle();
+      final id = store.records.single.attempt!.id;
+      expect(find.text('Check estimate'), findsOneWidget);
+      ready.add(PhotoAttempt.create('owner', portionDate, 1).id);
+      await t.pump();
+      expect(cloud.statuses, isEmpty);
+      if (scenario == 'dirty') {
+        final name = find.byKey(const ValueKey('meal-name-input'));
+        await t.ensureVisible(name);
+        await t.enterText(name, 'Keep my edit');
+      } else if (scenario == 'list') {
+        await t.tap(find.byTooltip('Back'));
+        await t.pumpAndSettle();
+      }
+      ready..add(id)..add(id);
+      await t.pump();
+      if (scenario == 'dirty') {
+        expect(cloud.statuses, isEmpty);
+        expect(find.text('Keep my edit'), findsOneWidget);
+        return;
+      }
+      expect(cloud.statuses, ['status']);
+      cloud.reply.complete(scenario == 'missing'
+          ? {'state': 'missing'}
+          : {'state': 'ready', 'estimate': portionAnalysis()..['mealName'] = 'Recovered bowl'});
+      await t.pumpAndSettle();
+      expect(cloud.statuses, ['status']);
+      if (scenario == 'missing') {
+        expect(store.records.single.attempt?.id, id);
+        expect(find.text('Check estimate'), findsOneWidget);
+      } else {
+        expect(store.records.single.name, 'Recovered bowl');
+        expect(find.text('Check estimate'), findsNothing);
+        expect(find.byTooltip('Delete meal'),
+            scenario == 'list' ? findsNothing : findsOneWidget);
+        expect(find.text('Recovered bowl'), findsWidgets);
+        ready.add(id);
+        await t.pump();
+        expect(cloud.statuses, ['status']);
       }
     });
   }

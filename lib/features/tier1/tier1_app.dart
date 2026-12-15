@@ -70,6 +70,7 @@ class Tier1App extends StatelessWidget {
       this.camera,
       this.cloud,
       this.alerts,
+      this.estimateReady,
       this.correction,
       this.initializeCloud,
       this.clock,
@@ -80,6 +81,7 @@ class Tier1App extends StatelessWidget {
   final CameraService? camera;
   final Tier1Cloud? cloud;
   final EstimateAlerts? alerts;
+  final Stream<String>? estimateReady;
   final Tier1CorrectionService? correction;
   final Future<void> Function()? initializeCloud;
   final WorkflowSink? workflow;
@@ -95,6 +97,7 @@ class Tier1App extends StatelessWidget {
           home: _Tier1Home(
               store: store,
               alerts: alerts,
+              estimateReady: estimateReady,
               camera: camera,
               clock: clock ?? RealClock(),
               workflow: workflow,
@@ -112,6 +115,7 @@ class _Tier1Home extends StatefulWidget {
       this.camera,
       this.cloud,
       this.alerts,
+      this.estimateReady,
       this.correction,
       this.workflow,
       this.elapsedMilliseconds,
@@ -121,6 +125,7 @@ class _Tier1Home extends StatefulWidget {
   final CameraService? camera;
   final Tier1Cloud? cloud;
   final EstimateAlerts? alerts;
+  final Stream<String>? estimateReady;
   final Tier1CorrectionService? correction;
   final WorkflowSink? workflow;
   final int Function()? elapsedMilliseconds;
@@ -143,6 +148,8 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
   int _tab = 2;
   bool _busy = false;
   bool _openingMeal = false;
+  GlobalKey<_MealEditorState>? _editorKey;
+  StreamSubscription<String>? _readySubscription;
   Tier1Meal? _pendingGalleryMeal;
   bool _barcodeOpen = false;
   bool _initializing = true;
@@ -190,6 +197,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
       await _refresh();
       if (mounted) {
         _recoverSavedEstimates();
+        _readySubscription = widget.estimateReady?.listen(_workerReady);
         unawaited(widget.alerts?.listen((id) => unawaited(_openAlert(id))));
         setState(() => _initializing = false);
       }
@@ -266,6 +274,36 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
     if (mounted) setState(() => _meals = records);
   }
 
+  // A background upload can finish without a lifecycle change or alert.
+  // Fetch only the saved result, keeping the current route and edits intact.
+  Future<void> _workerReady(String id) async {
+    final store = _store;
+    final cloud = widget.cloud;
+    if (!mounted || !_isForeground || store == null || cloud is! RecoveryCloud) {
+      return;
+    }
+    Tier1Meal? meal;
+    try {
+      meal = alertMeal(await store.load(), id);
+    } on FileSystemException {
+      return;
+    } on FormatException {
+      return;
+    }
+    if (!mounted || !_isForeground || meal == null || meal.attempt == null ||
+        MealAnalysisOperations.active(store, meal.id) != null) {
+      return;
+    }
+    final editor = _editorKey?.currentState;
+    if (_openingMeal && editor == null) return;
+    final editing = editor != null && editor._meal.id == meal.id;
+    if (editing && !editor._canReceiveEstimate(id)) return;
+    final operation = recoverEstimate(store, meal, cloud, widget.clock.now,
+        statusOnly: true);
+    if (editing) editor._receiveEstimate(operation);
+    unawaited(_refreshAfterAnalysis(store, operation));
+  }
+
   Future<void> _openAlert(String id) async {
     bool canOpen() => mounted && !_busy && !_barcodeOpen &&
         ModalRoute.of(context)?.isCurrent == true;
@@ -324,6 +362,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _captureFlight?.clear();
     _captureFlight = null;
+    unawaited(_readySubscription?.cancel());
     widget.alerts?.dispose();
     _pages.dispose();
     if (_camera is CameraLifecycleService) {
@@ -348,6 +387,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
           allowRoute: allowRoute,
           captureFlight: captureFlight);
     } finally {
+      _editorKey = null;
       _openingMeal = false;
     }
   }
@@ -387,8 +427,10 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
     // Coming from the camera, move to Today while the editor covers the
     // screen, so closing it reveals the result instead of the camera.
     final fromScan = _tab == 2;
+    final editorKey = _editorKey = GlobalKey<_MealEditorState>();
     final route = MaterialPageRoute<void>(
         builder: (_) => _MealEditor(
+            key: editorKey,
             meal: openedMeal,
             openingAnalysis: openedMeal.attempt != null &&
                     openedMeal.attempt?.id == meal.attempt?.id
@@ -1285,7 +1327,8 @@ class _CaptureRingPainter extends CustomPainter {
 
 class _MealEditor extends StatefulWidget {
   const _MealEditor(
-      {required this.meal,
+      {super.key,
+      required this.meal,
       this.openingAnalysis,
       required this.store,
       required this.targets,
@@ -1807,6 +1850,13 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
       }
     }
   }
+
+  void _receiveEstimate(MealAnalysisOperation operation) =>
+      setState(() => _joinAnalysis(operation));
+
+  bool _canReceiveEstimate(String id) =>
+      mounted && _foreground && !_busy && !_dirty && !_exporting &&
+      _meal.attempt?.id == id && ModalRoute.isCurrentOf(context) == true;
 
   void _checkEstimate() {
     final cloud = widget.cloud;

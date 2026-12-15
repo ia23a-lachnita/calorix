@@ -245,7 +245,8 @@ Future<Map<String, dynamic>> resolveEstimate(Tier1MealStore store,
 }
 
 Future<bool> backgroundEstimate(Tier1MealStore store, String id,
-    RecoveryCloud cloud, DateTime Function() now) async {
+    RecoveryCloud cloud, DateTime Function() now,
+    {void Function(String)? onReady}) async {
   final meal =
       (await store.load()).where((m) => m.attempt?.id == id).firstOrNull;
   if (meal == null ||
@@ -258,12 +259,18 @@ Future<bool> backgroundEstimate(Tier1MealStore store, String id,
     await resolveEstimate(store, meal, cloud, now, background: true);
   } on EstimateWaiting {
     // Already accepted, nothing left to send.
+    return true;
   } on _Changed {
     return true;
   } on AnalysisFailure {
     return true;
   } catch (_) {
     return !meal.attempt!.canSend(now());
+  }
+  try {
+    onReady?.call(id);
+  } catch (_) {
+    // The result is already saved on the server. Never retry a UI hint.
   }
   return true;
 }

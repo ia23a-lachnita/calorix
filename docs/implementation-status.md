@@ -1,3 +1,27 @@
+## Refresh after a background estimate finishes — 2026-12-15
+
+**Reproduction on the signed Samsung build from `1b1ff54`.** With Battery Saver and the VPN enabled, Send at 19:07:15 CET queued the sample while the phone had no default network. The editor stayed open. After Wi-Fi returned, the server answered a status check and one photo submission, completing by 19:07:41. The editor still asked the user to check their connection. Tapping Check estimate at 19:08:01 fetched the saved result.
+
+**Force-stop check on the same build.** A second offline sample queued at 19:08:55. An Android force-stop ended the process and set the package stopped flag before Wi-Fi returned. No upload occurred until reopening Ravlo at 19:09:29. Two status checks and one upload recovered the estimate automatically. Today and History showed the same 599 kcal meal. Both local test meals and the public sample were removed.
+
+**Quota.** The registered fallback and the installed Android plugin both use [ordinary WorkManager scheduling when expedited quota runs out](https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work). Both physical runs received expedited priority. The Samsung's scheduler shell has no per-app quota exhaustion command. Device-wide scheduling limits were left alone.
+
+**Change.** After a successful result, the Android worker sends the attempt ID through a [process-local port](https://api.flutter.dev/flutter/dart-ui/IsolateNameServer-class.html). The foreground app checks for a matching pending meal, fetches status only and refreshes the open editor or list. It leaves dirty and busy editors alone. No notification permission, extra photo submission, navigation, or server change is required. If the UI has gone away, existing launch and resume recovery remain in place.
+
+The new editor and list tests failed before the handler was connected. All 87 focused tests and Tier1 analysis passed after implementation. Plan and implementation reviews in `ravlo-reconnect-20261215` cleared the change. The reviewer withdrew a compile objection after checking the pinned Flutter 3.41.9 API against the actual SDK and test results.
+
+### Editing and review attempts
+
+2026-12-15T19:19:37+01:00 · claude-sonnet-5 · Quota. You've hit your 5-hour limit · resets 12am (Europe/Zurich). No edits. Proceeded with authorized direct fallback.
+
+2026-12-15T19:18:58+01:00 · qwen3.7-max · Provider access. [API Error: 400 Access denied, please make sure your account is in good standing. For details, see: https://www.alibabacloud.com/help/en/model-studio/error-code#overdue-payment]
+
+2026-12-15T19:18:44+01:00 · grok-4.7 · Authentication. Error: Not signed in. To authenticate without a browser, run: grok login --device-code
+
+2026-12-15T19:18:39+01:00 · opencode/deepseek-v4.1-flash-free · Timeout while inspecting source, no provider error or changes. Killed after 220s plus 8s grace (exit 137). Next two attempts bounded at 300s each and final attempt at 360s.
+
+2026-12-15T19:13:55+01:00 · gemini-3.8-flash · Foreground recovery plan review · Timed out after 310s, no response or provider error after SDK backend: model=gemini-3.8-flash, prompt length=10009. Terminated review client.
+
 ## First photo consent offline on Android — 2026-12-14
 
 The old preflight waited for anonymous sign-in before saving the user's decision. With no network and no existing session, there was nothing to resume. The new flow persists the request and schedules recovery before first sign-in. It preserves the original ten-minute upload window and checks the deadline again after image preparation. An already uploaded estimate can still be retrieved for 24 hours.

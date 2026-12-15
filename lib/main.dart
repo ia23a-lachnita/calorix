@@ -4,6 +4,7 @@ import 'package:workmanager/workmanager.dart';
 import 'features/tier1/estimate_alerts.dart';
 import 'features/tier1/estimate_recovery.dart';
 import 'features/tier1/estimate_schedule.dart';
+import 'features/tier1/estimate_signal.dart';
 import 'features/tier1/local_meal_store.dart';
 import 'features/tier1/tier1_app.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -58,7 +59,8 @@ void _estimateDispatcher() {
     final documents = await getApplicationDocumentsDirectory();
     final store = Tier1MealStore(Directory('${documents.path}/tier1'));
     Future<bool> check() =>
-        backgroundEstimate(store, id, _photoCloud(), DateTime.now);
+        backgroundEstimate(store, id, _photoCloud(), DateTime.now,
+            onReady: signalEstimateReady);
     if (task == estimateTask) return check();
     return runQueuedEstimate(
       checkOffline: noVisibleTransport,
@@ -75,6 +77,7 @@ void main() async {
     runApp(Tier1App(
       initializeCloud: _initializePhotoCloud,
       alerts: Platform.isAndroid ? _alerts : null,
+      estimateReady: Platform.isAndroid ? estimateReadySignals() : null,
       cloud: Platform.isAndroid ? _photoCloud() : null,
     ));
     return;

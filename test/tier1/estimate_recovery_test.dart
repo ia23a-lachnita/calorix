@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:calorix/features/tier1/estimate_recovery.dart';
 import 'package:calorix/features/tier1/estimate_schedule.dart';
+import 'package:calorix/features/tier1/estimate_signal.dart';
 import 'package:calorix/features/tier1/local_meal.dart';
 import 'package:calorix/features/tier1/local_meal_store.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -106,11 +107,13 @@ void main() {
             .withAttempt(attempt));
   });
   tearDown(() => root.delete(recursive: true));
+  final signals = <String>[];
+  setUp(signals.clear);
   Future<bool> run([int minutes = 1]) => backgroundEstimate(
       Tier1MealStore(root),
       attempt.id,
       cloud,
-      () => now.add(Duration(minutes: minutes)));
+      () => now.add(Duration(minutes: minutes)), onReady: signals.add);
 
   Future<Tier1Meal> firstPhoto() async {
     cloud.account = 'a' * 64;
@@ -226,6 +229,7 @@ void main() {
       () async {
     expect(await run(), isTrue);
     expect(cloud.calls, ['status', 'photo']);
+    expect(signals, [attempt.id]);
     final meal = (await store.load()).single;
     expect(meal.attempt?.id, attempt.id);
     expect(meal.revision, 1);
@@ -235,6 +239,7 @@ void main() {
     test('worker does not resend when status is $state', () async {
       cloud.state = state;
       expect(await run(), state != 'offline');
+      expect(signals, state == 'ready' ? [attempt.id] : isEmpty);
       expect(cloud.calls, ['status']);
     });
   }
@@ -248,6 +253,22 @@ void main() {
     expect(await run(), isTrue);
     expect(cloud.calls, isEmpty);
     expect(cloud.signIns, 0);
+  });
+
+  test('worker completion survives an unavailable receiver', () async {
+    final done = await backgroundEstimate(store, attempt.id, cloud, () => now,
+        onReady: (_) => throw StateError('UI has closed'));
+    expect(done, isTrue);
+    expect(cloud.calls, ['status', 'photo']);
+  });
+
+  test('worker completion delivers just the ID and releases the port', () async {
+    for (var i = 0; i < 2; i++) {
+      final next = estimateReadySignals().first.timeout(const Duration(seconds: 3));
+      signalEstimateReady(attempt.id);
+      expect(await next, attempt.id);
+      signalEstimateReady(attempt.id); // UI closed
+    }
   });
 
   test('initial resolve schedules then sends now by default', () async {
