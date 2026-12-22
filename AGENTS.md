@@ -38,22 +38,32 @@ supersedes contradictory historical entries below it.
 ### Delegation Policy
 
 The host model orchestrates: it reads requirements, plans, reviews every diff, verifies, commits, pushes and reports.
-Code writing goes to a small, efficient Codex model (owner's instruction, 2026-12-22). Do not use the top Codex model for this.
+Code writing goes to a worker, in this order (owner's instructions, 2026-12-22):
+
+1. **SubQ Savant**, newest version the key lists (`subq-savant-1.5` on 2026-12-22). It runs through the Codex tool with the
+   `subq` profile (`~/.codex/subq.config.toml`) and is billed to `SUBQ_API_KEY`, not to ChatGPT usage. The key is set only in
+   interactive shells and is not exported. Never print it. Inputs may be kept for 60 days: send no user data or secrets.
+2. **Codex** `gpt-6-luna`, or `gpt-6.1-terra` for work that needs looking at screens. Sparingly: it shares the owner's ChatGPT
+   usage. Always leave at least 30% of both the 5-hour and the weekly window (`rate_limits` in the newest
+   `~/.codex/sessions` file). Never use the top Codex model for this.
+3. **OpenCode** only if the owner says so, or the tmux session `work-o` is idle and was not used that day
+   (`tmux ls -F '#{session_name} #{t:session_activity}'`).
 
 ```
 F=$(readlink -f <flutter root from `fvm flutter --version --machine`>)
-codex exec -m gpt-6-luna -c model_reasoning_effort=high -s workspace-write \
-  --add-dir "$F" --add-dir ~/.pub-cache --add-dir ~/.dart-tool --add-dir ~/.config/flutter \
-  -C <worktree> -o <report file> - < <brief file>
+bash -ic 'export SUBQ_API_KEY; codex exec -p subq -s workspace-write -c sandbox_workspace_write.network_access=true \
+  --add-dir "'$F'" --add-dir ~/.pub-cache --add-dir ~/.dart-tool --add-dir ~/.config/flutter \
+  -C <worktree> -o <report file> - < <brief file>'
 ```
 
-Use `gpt-6-luna` for ordinary code and `gpt-6.1-terra` when the work needs looking at screens. Check
-`~/.codex/models_cache.json` if a name is rejected. Give each worker its own worktree, a brief with the files in scope and
-the exact checks to run. The Pi has 4 cores and 8 GB: at most two workers that compile Flutter at once.
+For Codex itself, replace `-p subq` with `-m gpt-6-luna -c model_reasoning_effort=high`. Without network access Flutter tests
+cannot open their local socket. Give each worker a clean worktree, a brief with the files in scope and the exact checks to
+run, and say that nobody can answer questions. Read the diff and the tests, and run them yourself: workers have reported
+untested code. The Pi has 4 cores and 8 GB, so run at most two jobs that compile Flutter at once.
 
-If Codex is unavailable or fails within a reasonable bound, the host may edit directly. Note the failure in
-`docs/implementation-status.md`. The older grok, qwen and OpenCode routes were unusable on 2026-12-15 (signed out,
-account blocked, stalls). Workers never commit, push, deploy or use the phone.
+If no worker is available or one fails within a reasonable bound, the host may edit directly. Note the failure in
+`docs/implementation-status.md`. The older grok and qwen routes were unusable on 2026-12-15. Workers never commit, push,
+deploy or use the phone.
 
 | Capability | Editing workers | Main host / read-only agents |
 |---|---|---|
