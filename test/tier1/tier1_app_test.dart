@@ -247,7 +247,8 @@ void main() {
     expect(find.text('KCAL EATEN'), findsOneWidget);
     expect(find.text('839'), findsOneWidget);
     expect(find.text('1561 kcal left'), findsOneWidget);
-    expect(find.text('44 / 170 g'), findsOneWidget);
+    expect(find.text('44'), findsOneWidget);
+    expect(find.text('/ 170 g'), findsOneWidget);
     // targets are the user's: change the calorie target and the ring follows
     await tester.scrollUntilVisible(find.text('Change targets'), 200,
         scrollable: find
