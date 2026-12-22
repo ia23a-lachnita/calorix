@@ -2,10 +2,11 @@
 // UI can be looked at without a phone or emulator. Not part of `flutter test`
 // (it lives outside test/). Run from the repo root:
 //
-//   flutter test --update-goldens tool/ui/tier1_shots_test.dart
+//   fvm flutter test --no-pub --update-goldens tool/ui/tier1_shots_test.dart
+//   SHOT_WIDTH=402 fvm flutter test --no-pub --update-goldens tool/ui/tier1_shots_test.dart
 //
-// Output: tool/ui/shots/<state>-<light|dark>.png at 360x800 logical, 2x.
-// 360x800 is the owner's Samsung (SM-G780G); at 390 wide, lines that wrap on the phone did not.
+// Output: tool/ui/shots/<state>-<light|dark>.png at 360x800 logical, 2x,
+// or tool/ui/shots/402/ at 402x874 logical, 2x.
 import 'dart:io';
 
 import 'package:calorix/core/time/clock.dart';
@@ -180,14 +181,27 @@ Future<_MemoryStore> _storeWithMeals() async {
   return store;
 }
 
+// The app bar and bottom bar cover the edges of the lists.
+Future<void> tapCentred(WidgetTester tester, Finder target) async {
+  await Scrollable.ensureVisible(tester.element(target), alignment: 0.5);
+  await tester.pumpAndSettle();
+  await tester.tap(target);
+}
+
 void main() {
+  // A missed tap would silently save a picture of the wrong screen.
+  WidgetController.hitTestWarningShouldBeFatal = true;
   setUpAll(_loadFonts);
+
+  final width = int.tryParse(Platform.environment['SHOT_WIDTH'] ?? '') ?? 360;
+  final height = width == 402 ? 874 : 800;
+  final outputDirectory = width == 402 ? 'shots/402' : 'shots';
 
   for (final brightness in Brightness.values) {
     final mode = brightness.name;
 
     Future<void> boot(WidgetTester tester, Tier1MealStore store) async {
-      tester.view.physicalSize = const Size(720, 1600);
+      tester.view.physicalSize = Size(width * 2, height * 2);
       tester.view.devicePixelRatio = 2;
       tester.platformDispatcher.platformBrightnessTestValue = brightness;
       addTearDown(tester.view.reset);
@@ -201,7 +215,8 @@ void main() {
     }
 
     Future<void> shot(WidgetTester tester, String name) => expectLater(
-        find.byType(MaterialApp), matchesGoldenFile('shots/$name-$mode.png'));
+        find.byType(MaterialApp),
+        matchesGoldenFile('$outputDirectory/$name-$mode.png'));
 
     testWidgets('home, no meals ($mode)', (tester) async {
       await boot(tester, _MemoryStore());
@@ -232,7 +247,7 @@ void main() {
       await boot(tester, store);
       await tester.tap(find.text('History'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Chicken rice bowl'));
+      await tapCentred(tester, find.text('Chicken rice bowl'));
       await tester.pumpAndSettle();
       final imageWidget = tester.widget<Image>(find.byType(Image).first);
       final imageStream = imageWidget.image.resolve(
@@ -264,7 +279,7 @@ void main() {
       await shot(tester, '08-estimate-more');
       await tester.drag(find.byType(ListView).first, const Offset(0, 2000));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Edit totals'));
+      await tapCentred(tester, find.text('Edit totals'));
       await tester.pumpAndSettle();
       await shot(tester, '09-edit-totals');
     });
@@ -280,7 +295,7 @@ void main() {
       await boot(tester, store);
       await tester.tap(find.text('History'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('New meal'));
+      await tapCentred(tester, find.text('New meal'));
       await tester.pumpAndSettle();
       await shot(tester, '14-photo-kept-local');
     });
@@ -299,16 +314,14 @@ void main() {
       await boot(tester, store);
       await tester.tap(find.text('History'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Chicken rice bowl'));
+      await tapCentred(tester, find.text('Chicken rice bowl'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Edit portion').first);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Edit portion').first);
+      await tapCentred(tester, find.text('Edit portion').first);
       await tester.pumpAndSettle();
       await shot(tester, '10-portion-dialog');
       await tester.tapAt(const Offset(5, 5));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Change food').first);
+      await tapCentred(tester, find.text('Change food').first);
       await tester.pumpAndSettle();
       await shot(tester, '11-food-dialog');
     });
@@ -329,7 +342,7 @@ void main() {
       await shot(tester, '04-history');
       final meal = find.text('Chicken rice bowl');
       if (meal.evaluate().isNotEmpty) {
-        await tester.tap(meal.first);
+        await tapCentred(tester, meal.first);
         await tester.pumpAndSettle();
         await shot(tester, '05-meal-open');
       }
