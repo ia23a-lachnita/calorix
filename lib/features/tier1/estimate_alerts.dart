@@ -15,10 +15,10 @@ const _settings = InitializationSettings(
   android: AndroidInitializationSettings('ic_estimate'),
 );
 
-String? readyAttempt(Map<String, dynamic> data) {
-  final id = data['attemptId'];
-  return data['kind'] == 'tier1_ready' && validEstimateReference(id)
-      ? id as String
+String? estimateAlertKind(Map<String, dynamic> data) {
+  final kind = data['kind'];
+  return kind == 'tier1_ready' || kind == 'tier1_failed'
+      ? kind as String
       : null;
 }
 
@@ -43,6 +43,41 @@ abstract interface class AlertDevice {
   Future<String?> register();
   Future<String?> listen(void Function(String) onTap);
   Future<void> cancel();
+}
+
+abstract interface class EstimateAlertDisplayDevice {
+  Future<bool> read();
+  Future<bool> allowed();
+  Future<void> show(String title, String body, String attemptId);
+}
+
+Future<bool> displayEstimateAlert(Map<String, dynamic> data,
+    Tier1MealStore store, EstimateAlertDisplayDevice device) async {
+  try {
+    final kind = estimateAlertKind(data);
+    final id = data['attemptId'];
+    if (kind == null ||
+        !validEstimateReference(id) ||
+        !await device.read() ||
+        !await device.allowed()) {
+      return false;
+    }
+    final meals = await store.load();
+    final meal = alertMeal(meals, id as String);
+    if (meal == null || (kind == 'tier1_failed' && meal.attempt?.id != id)) {
+      return false;
+    }
+    if (!await device.read() || !await device.allowed()) return false;
+    await device.show(
+        kind == 'tier1_failed' ? 'Estimate not finished' : 'Estimate ready',
+        kind == 'tier1_failed'
+            ? 'Open Ravlo to try again or enter the meal yourself.'
+            : 'Open Ravlo to review your meal.',
+        id);
+    return true;
+  } catch (_) {
+    return false;
+  }
 }
 
 class EstimateAlerts {
@@ -107,7 +142,7 @@ class EstimateAlerts {
   void dispose() => _disposed = true;
 }
 
-class _AndroidAlerts implements AlertDevice {
+class _AndroidAlerts implements AlertDevice, EstimateAlertDisplayDevice {
   _AndroidAlerts(this.initialize);
   final Future<void> Function() initialize;
   final plugin = FlutterLocalNotificationsPlugin();
@@ -133,7 +168,7 @@ class _AndroidAlerts implements AlertDevice {
   @override
   Future<String?> register() async {
     await initialize();
-    FirebaseMessaging.onBackgroundMessage(_estimateReady);
+    FirebaseMessaging.onBackgroundMessage(_estimateAlert);
     return FirebaseMessaging.instance.getToken();
   }
 
@@ -159,27 +194,16 @@ class _AndroidAlerts implements AlertDevice {
       }
     }
   }
-}
 
-// Data messages only. Re-read local consent in this isolate before displaying
-// anything. Only the main isolate may write a recovered estimate.
-@pragma('vm:entry-point')
-Future<void> _estimateReady(RemoteMessage message) async {
-  try {
-    final id = readyAttempt(message.data);
-    if (id == null || !Platform.isAndroid) return;
-    final device = _AndroidAlerts(() async {});
-    if (!await device.read()) return;
-    final documents = await getApplicationDocumentsDirectory();
-    final store = Tier1MealStore(Directory('${documents.path}/tier1'));
-    if (alertMeal(await store.load(), id) == null) return;
-    await device.plugin.initialize(settings: _settings);
-    if (!await device.allowed() || !await device.read()) return;
-    await device.plugin.show(
-      id: int.parse(id.substring(0, 8), radix: 16) & 0x7fffffff,
-      title: 'Estimate ready',
-      body: 'Open Ravlo to review your meal.',
-      payload: id,
+  @override
+  Future<void> show(String title, String body, String attemptId) async {
+    await plugin.initialize(settings: _settings);
+    if (!await allowed() || !await read()) return;
+    await plugin.show(
+      id: int.parse(attemptId.substring(0, 8), radix: 16) & 0x7fffffff,
+      title: title,
+      body: body,
+      payload: attemptId,
       notificationDetails: const NotificationDetails(
         android: AndroidNotificationDetails(_channel, 'Estimate alerts',
             visibility: NotificationVisibility.private,
@@ -188,7 +212,30 @@ Future<void> _estimateReady(RemoteMessage message) async {
             onlyAlertOnce: true),
       ),
     );
+  }
+}
+
+// Data messages only. Re-read local consent in this isolate before displaying
+// anything. Only the main isolate may write a recovered estimate.
+@pragma('vm:entry-point')
+Future<void> _estimateAlert(RemoteMessage message) async {
+  try {
+    final kind = estimateAlertKind(message.data);
+    if (kind == null) return;
+    await displayEstimateAlertForAttempt(message.data['attemptId'] as String?,
+        failed: kind == 'tier1_failed');
   } catch (_) {
     // Unavailable private storage or permission. No sensitive diagnostics.
   }
+}
+
+Future<void> displayEstimateAlertForAttempt(String? id,
+    {required bool failed}) async {
+  if (id == null || !Platform.isAndroid) return;
+  final documents = await getApplicationDocumentsDirectory();
+  final store = Tier1MealStore(Directory('${documents.path}/tier1'));
+  await displayEstimateAlert({
+    'kind': failed ? 'tier1_failed' : 'tier1_ready',
+    'attemptId': id,
+  }, store, _AndroidAlerts(() async {}));
 }

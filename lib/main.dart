@@ -60,7 +60,9 @@ void _estimateDispatcher() {
     final store = Tier1MealStore(Directory('${documents.path}/tier1'));
     Future<bool> check() =>
         backgroundEstimate(store, id, _photoCloud(), DateTime.now,
-            onReady: signalEstimateReady);
+            onReady: signalEstimateReady,
+            alert: (attemptId, {required failed}) =>
+                displayEstimateAlertForAttempt(attemptId, failed: failed));
     if (task == estimateTask) return check();
     return runQueuedEstimate(
       checkOffline: noVisibleTransport,

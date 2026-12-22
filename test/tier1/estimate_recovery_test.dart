@@ -34,6 +34,7 @@ class _Cloud implements RecoveryCloud {
   final calls = <String>[];
   EstimateDispatch dispatch = EstimateDispatch.sendNow;
   Object? scheduleError;
+  Object? requestError;
   final scheduleCalls = <String>[];
   @override
   Future<String?> owner({required bool signIn}) async {
@@ -65,6 +66,7 @@ class _Cloud implements RecoveryCloud {
     requests.add(attempt);
     calls.add(photoPath == null ? 'status' : 'photo');
     if (state == 'offline') throw const SocketException('offline');
+    if (requestError != null) throw requestError!;
     return {
       'state': photoPath == null ? state : 'ready',
       'estimate': portionAnalysis()
@@ -220,8 +222,114 @@ void main() {
   test('the upload deadline is enforced after preparing photo bytes', () async {
     var time = now;
     cloud.beforeUpload = () => time = now.add(const Duration(minutes: 10));
-    expect(await backgroundEstimate(store, attempt.id, cloud, () => time), isTrue);
+    expect(
+        await backgroundEstimate(store, attempt.id, cloud, () => time), isTrue);
     expect(cloud.calls, ['status']);
+  });
+
+  test('a photo never sent in time alerts without an upload or sign-in',
+      () async {
+    final alerts = <(String, bool)>[];
+    final done = await backgroundEstimate(
+        store, attempt.id, cloud, () => now.add(const Duration(minutes: 10)),
+        alert: (id, {required failed}) async => alerts.add((id, failed)));
+    expect(done, isTrue);
+    expect(cloud.calls, ['status']);
+    expect(cloud.signIns, 0);
+    expect(alerts, [(attempt.id, true)]);
+  });
+
+  test(
+      'after the window failure alerts, processing is silent and transport errors retry',
+      () async {
+    final alerts = <(String, bool)>[];
+    final time = now.add(const Duration(minutes: 10));
+    cloud.state = 'failed';
+    expect(
+        await backgroundEstimate(store, attempt.id, cloud, () => time,
+            alert: (id, {required failed}) async => alerts.add((id, failed))),
+        isTrue);
+    expect(alerts, [(attempt.id, true)]);
+    expect(cloud.calls, ['status']);
+
+    cloud.calls.clear();
+    cloud.state = 'processing';
+    expect(
+        await backgroundEstimate(store, attempt.id, cloud, () => time,
+            alert: (id, {required failed}) async => alerts.add((id, failed))),
+        isFalse);
+    expect(alerts, [(attempt.id, true)]);
+
+    cloud.calls.clear();
+    cloud.requestError = const SocketException('offline');
+    expect(
+        await backgroundEstimate(store, attempt.id, cloud, () => time,
+            alert: (id, {required failed}) async => alerts.add((id, failed))),
+        isFalse);
+    expect(cloud.calls, ['status']);
+    expect(alerts, [(attempt.id, true)]);
+  });
+
+  test('inside the window only a definite failure alerts', () async {
+    final alerts = <(String, bool)>[];
+    for (final state in ['ready', 'processing', 'failed']) {
+      cloud.state = state;
+      expect(
+          await backgroundEstimate(store, attempt.id, cloud, () => now,
+              alert: (id, {required failed}) async => alerts.add((id, failed))),
+          isTrue);
+      expect(alerts, state == 'failed' ? [(attempt.id, true)] : isEmpty);
+    }
+    cloud.state = 'failed';
+    expect(
+        await backgroundEstimate(store, attempt.id, cloud, () => now,
+            alert: (_, {required failed}) => throw StateError('no display')),
+        isTrue);
+  });
+
+  test('ready status alerts and stale or future attempts end quietly',
+      () async {
+    final alerts = <(String, bool)>[];
+    final time = now.add(const Duration(minutes: 10));
+    cloud.state = 'ready';
+    expect(
+        await backgroundEstimate(store, attempt.id, cloud, () => time,
+            alert: (id, {required failed}) async => alerts.add((id, failed))),
+        isTrue);
+    expect(alerts, [(attempt.id, false)]);
+    expect(cloud.calls, ['status']);
+
+    cloud.calls.clear();
+    expect(
+        await backgroundEstimate(
+            store, attempt.id, cloud, () => now.add(const Duration(hours: 24)),
+            alert: (id, {required failed}) async => alerts.add((id, failed))),
+        isTrue);
+    expect(
+        await backgroundEstimate(store, attempt.id, cloud,
+            () => now.subtract(const Duration(seconds: 1)),
+            alert: (id, {required failed}) async => alerts.add((id, failed))),
+        isTrue);
+    expect(cloud.calls, isEmpty);
+    expect(alerts, [(attempt.id, false)]);
+  });
+
+  test('edited and deleted meals stay silent', () async {
+    final alerts = <(String, bool)>[];
+    final time = now.add(const Duration(minutes: 10));
+    final edited = (await store.load()).single.withRevision(2);
+    await store.save(edited);
+    expect(
+        await backgroundEstimate(store, attempt.id, cloud, () => time,
+            alert: (id, {required failed}) async => alerts.add((id, failed))),
+        isTrue);
+    await store.delete(edited.id);
+    expect(
+        await backgroundEstimate(store, attempt.id, cloud, () => time,
+            alert: (id, {required failed}) async => alerts.add((id, failed))),
+        isTrue);
+    expect(alerts, isEmpty);
+    expect(cloud.calls, isEmpty);
   });
 
   test(
@@ -251,7 +359,7 @@ void main() {
     expect(await run(10), isTrue);
     await store.delete('one');
     expect(await run(), isTrue);
-    expect(cloud.calls, isEmpty);
+    expect(cloud.calls, ['status']);
     expect(cloud.signIns, 0);
   });
 
@@ -352,7 +460,8 @@ void main() {
         checkEstimate: () => run(10));
     expect(done, isTrue);
     expect(waits, 30);
-    expect(cloud.calls, isEmpty);
+    // Too late to send: ask for the result only.
+    expect(cloud.calls, ['status']);
   });
 
   test(

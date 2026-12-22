@@ -111,7 +111,7 @@ it('alerts only once after commit and never stores the device token', async () =
   expect(JSON.stringify(docs.docs.map(doc=>doc.data()))).not.toContain(alertToken);
 });
 
-it('ignores invalid tokens and failed estimates, and delivery errors never fail a meal', async () => {
+it('ignores invalid tokens, alerts failed estimates once, and delivery errors never fail a meal', async () => {
   const send = vi.fn(async () => {throw new Error('private');});
   const handle = createRecoveryHandler(db, async () => estimateA0(['usda:171413']), Date.now, send);
   const submitWith = (alertToken:unknown) => ({auth,data:{...request().submit.data,alertToken}});
@@ -119,8 +119,18 @@ it('ignores invalid tokens and failed estimates, and delivery errors never fail 
     expect(await handle(submitWith(invalid))).toMatchObject({state:'ready'});
   }
   const fail = createRecoveryHandler(db, async () => {throw new Error();}, Date.now, send);
-  expect(await fail(submitWith(randomUUID()))).toMatchObject({state:'failed'});
-  expect(send).not.toHaveBeenCalled();
+  const failed = submitWith('device:' + randomUUID());
+  expect(await fail(failed)).toMatchObject({state:'failed'});
+  await fail(failed);
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(send).toHaveBeenCalledWith({
+    token:failed.data.alertToken,
+    android:{priority:'high',ttl:300000},
+    data:{kind:'tier1_failed',attemptId:failed.data.attemptId},
+  });
+  const docs = await db.collection('tier1Recovery').get();
+  expect(JSON.stringify(docs.docs.map(doc=>doc.data()))).not.toContain(failed.data.alertToken);
+  send.mockClear();
   expect(await handle(submitWith(randomUUID()))).toMatchObject({state:'ready'});
   expect(send).toHaveBeenCalledTimes(1);
 });

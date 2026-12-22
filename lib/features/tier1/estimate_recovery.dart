@@ -123,12 +123,18 @@ Future<String> photoConsentOwner(
 
 Future<PhotoAttempt> _bindFirstOwner(Tier1MealStore store, PhotoAttempt attempt,
     RecoveryCloud cloud, DateTime Function() now,
-    {required bool statusOnly, required Future<bool> Function() current}) async {
+    {required bool statusOnly,
+    required Future<bool> Function() current}) async {
   final pin = _firstOwner(store);
   const invalid = AnalysisFailure(EstimateFailure.auth);
   final hash = RegExp(r'^[a-f0-9]{64}$');
   if (!await pin.exists()) {
-    if (statusOnly) throw const EstimateWaiting();
+    if (statusOnly) {
+      if (!attempt.canSend(now())) {
+        throw const AnalysisFailure(EstimateFailure.timeout);
+      }
+      throw const EstimateWaiting();
+    }
     if (!await current()) throw const _Changed();
     if (!attempt.canSend(now())) {
       throw const AnalysisFailure(EstimateFailure.timeout);
@@ -154,7 +160,9 @@ Future<PhotoAttempt> _bindFirstOwner(Tier1MealStore store, PhotoAttempt attempt,
 /// an estimate, using the exact revision saved before dispatch.
 Future<Map<String, dynamic>> resolveEstimate(Tier1MealStore store,
     Tier1Meal meal, RecoveryCloud cloud, DateTime Function() now,
-    {bool initial = false, bool background = false, bool statusOnly = false}) async {
+    {bool initial = false,
+    bool background = false,
+    bool statusOnly = false}) async {
   final attempt = meal.attempt!;
   Future<bool> current() async => (await store.load()).any((saved) =>
       saved.id == meal.id &&
@@ -223,7 +231,12 @@ Future<Map<String, dynamic>> resolveEstimate(Tier1MealStore store,
         }
         return value;
       case 'missing':
-        if (statusOnly) throw const EstimateWaiting();
+        if (statusOnly) {
+          if (!attempt.canSend(now())) {
+            throw const AnalysisFailure(EstimateFailure.timeout);
+          }
+          throw const EstimateWaiting();
+        }
         send = true;
       case 'processing':
         if (background || check == 30) throw const EstimateWaiting();
@@ -246,33 +259,48 @@ Future<Map<String, dynamic>> resolveEstimate(Tier1MealStore store,
 
 Future<bool> backgroundEstimate(Tier1MealStore store, String id,
     RecoveryCloud cloud, DateTime Function() now,
-    {void Function(String)? onReady}) async {
+    {void Function(String)? onReady,
+    Future<void> Function(String id, {required bool failed})? alert}) async {
   final meal =
       (await store.load()).where((m) => m.attempt?.id == id).firstOrNull;
-  if (meal == null ||
-      !meal.attempt!.canSend(now()) ||
-      meal.photoPath != '${store.root.path}/photos/${meal.id}.jpg' ||
-      !await File(meal.photoPath!).exists()) {
+  if (meal == null) return true;
+  final time = now();
+  final age = time.difference(meal.attempt!.started);
+  if (age.isNegative || age >= const Duration(hours: 24)) return true;
+  final canSend = meal.attempt!.canSend(time);
+  if (canSend &&
+      (meal.photoPath != '${store.root.path}/photos/${meal.id}.jpg' ||
+          !await File(meal.photoPath!).exists())) {
     return true;
   }
+  Future<void> sendAlert(bool failed) async {
+    try {
+      await alert?.call(id, failed: failed);
+    } catch (_) {
+      // Notification delivery does not affect recovery.
+    }
+  }
+
   try {
-    await resolveEstimate(store, meal, cloud, now, background: true);
-  } on EstimateWaiting {
-    // Already accepted, nothing left to send.
+    await resolveEstimate(store, meal, cloud, now,
+        background: true, statusOnly: !canSend);
+    try {
+      onReady?.call(id);
+    } catch (_) {
+      // The result is already saved on the server. Never retry a UI hint.
+    }
+    if (!canSend) await sendAlert(false);
     return true;
+  } on EstimateWaiting {
+    return canSend;
   } on _Changed {
     return true;
   } on AnalysisFailure {
+    await sendAlert(true);
     return true;
   } catch (_) {
-    return !meal.attempt!.canSend(now());
+    return false;
   }
-  try {
-    onReady?.call(id);
-  } catch (_) {
-    // The result is already saved on the server. Never retry a UI hint.
-  }
-  return true;
 }
 
 MealAnalysisOperation recoverEstimate(Tier1MealStore store, Tier1Meal meal,

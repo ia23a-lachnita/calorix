@@ -28,7 +28,7 @@ supersedes contradictory historical entries below it.
 ## 2. Non-Negotiables
 
 - Use FVM for all Flutter/Dart commands (`fvm flutter …`, `fvm dart …`). Plain `flutter`/`dart` only to diagnose global SDK setup.
-- Never deploy, delete cloud resources, or mutate production data without explicit user confirmation.
+- Deploying Ravlo functions and testing on the Samsung have the owner's standing approval (2026-12-12): nobody else uses the backend. Verify project, tests and security review first, and check that no other session is using the phone. Deleting cloud resources or changing production data still needs explicit confirmation.
 - Do not commit secrets, service-account files, or generated dependency folders.
 - Commit messages: plain imperative English. A pre-commit hook **rejects** commits containing `AI`, `Bot`, `Claude`, `Gemini`, `Generated`, `Automated`, `Sonnet`, `Anthropic`, `noreply@anthropic.com`, or any `Co-Authored-By:` trailer. Never bypass the hook with `--no-verify`; strip the offending token and recommit.
 - Work fully autonomously within this contract: pick and use tools without asking permission for reversible, in-scope actions. Ask only before destructive/irreversible actions (deploys, data mutation, cloud deletes) or genuine scope changes.
@@ -37,33 +37,29 @@ supersedes contradictory historical entries below it.
 
 ### Delegation Policy
 
-Repository edits and token-heavy implementation work use this strongest-first route (verified 2026-11-14; `grok models` lists only `grok-4.7`):
+The host model orchestrates: it reads requirements, plans, reviews every diff, verifies, commits, pushes and reports.
+Code writing goes to a small, efficient Codex model (owner's instruction, 2026-12-22). Do not use the top Codex model for this.
 
 ```
-~/.grok/bin/grok -p "<prompt>" --model grok-4.7 --reasoning-effort high --cwd <repo> --permission-mode bypassPermissions --output-format plain
-qwen -p "<prompt>" --model qwen3.7-max --output-format text
-(cd <repo> && opencode run --model <provider/model> --auto "<prompt>")
-claude -p "<prompt>" --model claude-sonnet-5 --dangerously-skip-permissions --output-format text
+F=$(readlink -f <flutter root from `fvm flutter --version --machine`>)
+codex exec -m gpt-6-luna -c model_reasoning_effort=high -s workspace-write \
+  --add-dir "$F" --add-dir ~/.pub-cache --add-dir ~/.dart-tool --add-dir ~/.config/flutter \
+  -C <worktree> -o <report file> - < <brief file>
 ```
 
-Route notes: `grok-4.6` no longer exists. `qwen3.7-max` was out of free-tier quota on 2026-11-14. OpenCode is
-v2.1.4: `opencode run` has no `--dir` flag, so run it from the repository directory, and the free `opencode/*`
-models are gone (`opencode models` lists only `google/*`; its quota was exhausted on 2026-11-14). Check
-`opencode models` before routing there and do not route to a model it does not list.
+Use `gpt-6-luna` for ordinary code and `gpt-6.1-terra` when the work needs looking at screens. Check
+`~/.codex/models_cache.json` if a name is rejected. Give each worker its own worktree, a brief with the files in scope and
+the exact checks to run. The Pi has 4 cores and 8 GB: at most two workers that compile Flutter at once.
 
-Before each fallback, record the ISO timestamp, exact model, category, and provider/tool message in `docs/implementation-status.md`. Claude is the paid last route.
-
-Use the permitted editing workers first. Under the user's standing 2026-10-28 instruction, once all applicable routes are exhausted, unavailable, or fail to deliver within a recorded reasonable runtime bound, the main host may directly edit application code without asking again. Record exact route failures and preserve test-first development, independent review, verification, commits and pushes. Child agents remain read-only unless separately authorized.
-
-Workers (OpenCode and Claude Code headless) never commit or push; the main host reviews, verifies, commits, and pushes. This route is an explicit exception to the general do-not-shell-out rule.
-
-The main agent retains requirements interpretation, architecture and tradeoffs, synthesis, verification judgment, production-readiness decisions, and final reporting. Subagents never commit or push; the main agent reviews, verifies, commits, and pushes.
+If Codex is unavailable or fails within a reasonable bound, the host may edit directly. Note the failure in
+`docs/implementation-status.md`. The older grok, qwen and OpenCode routes were unusable on 2026-12-15 (signed out,
+account blocked, stalls). Workers never commit, push, deploy or use the phone.
 
 | Capability | Editing workers | Main host / read-only agents |
 |---|---|---|
-| File edits | Strongest-first route above | Planning/tracking docs only; Codex never edits application code |
+| File edits | Codex worker route above | Plans, docs, small fixes, and the fallback above |
 | Search | Read-only agents may search | `Grep`, `Glob`, `shell_command` (rg), MCP search |
-| Shell | `opencode run` invocation only | `Bash` / `PowerShell` / `shell_command` |
+| Shell | Checks named in the brief | `Bash` / `PowerShell` / `shell_command` |
 | Subagents | N/A | `Agent` tool + agent dirs |
 | External review | `mcp__antigravity-mcp__ask-ai` | `mcp__antigravity-mcp__ask-ai` |
 | UI parity | `ui-diff` MCP server tools | `ui-diff` MCP server tools |
@@ -74,7 +70,7 @@ The main agent retains requirements interpretation, architecture and tradeoffs, 
 
 ## 4. External Review Contract (Antigravity MCP)
 
-- Do not use the deprecated Gemini CLI or the `agy` CLI for reviews. Use the Antigravity MCP `ask-ai` tool with `approvalMode: "yolo"`, and a persistent `conversationId` per work stream. Model routing order: (1) `gemini-3.8-flash` primary, (2) `gemini-3.7-flash` fallback, (3) `gemini-3.6-flash` final fallback. The MCP/agy layer supplies High reasoning effort separately; display labels like "(High)" must not be passed in the model parameter. `gemini-3.1-pro` is opt-in only for an explicitly justified maximum-reasoning review, not part of routine fallback (if an opt-in `gemini-3.1-pro` call fails, fall back to `gemini-3.8-flash`). `gemini-3.5-flash` is removed from the agy review route because it is SDK/OpenRouter-only. If one route fails before review, try the next in order and record the exact error.
+- Do not use the deprecated Gemini CLI or the `agy` CLI for reviews. Use the Antigravity MCP `ask-ai` tool with `approvalMode: "yolo"`, and a persistent `conversationId` per work stream. Model: `gemini-4-neon` with `effort: "medium"`; if it is rejected, call `list-models` and take the strongest listed Gemini. Attach the files with `@path` and tell it not to explore: open-ended reviews hit the tool's five-minute limit (2026-12-22). If one route fails before review, try the next in order and record the exact error.
 - Every review prompt must explicitly say: **Do not edit files, do not run write commands, and do not mutate the repository; only inspect, reason, debug, review, and propose changes for the main agent to apply.**
 - A review is green only when the response explicitly reports `AGREEMENT_STATUS: agree` and `MUST_FIX: none`. Apply must-fix feedback and continue the same conversation until green.
 - Required review gates:

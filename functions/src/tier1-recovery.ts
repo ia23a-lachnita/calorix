@@ -13,7 +13,8 @@ const allowRequest = createCorrectionLimiter({maxRequests: 90});
 const allowAlert = createCorrectionLimiter();
 type SendAlert = (message: TokenMessage) => Promise<unknown>;
 
-async function notifyReady(token: unknown, attemptId: string, send: SendAlert) {
+async function notify(token: unknown, attemptId: string,
+  kind: 'tier1_ready' | 'tier1_failed', send: SendAlert) {
   if (typeof token !== 'string' || !/^[A-Za-z0-9_:-]{32,4096}$/.test(token)) return;
   if (!allowAlert(createHash('sha256').update(token).digest('hex'))) return;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -22,7 +23,7 @@ async function notifyReady(token: unknown, attemptId: string, send: SendAlert) {
       send({
         token,
         android: {priority: 'high', ttl: 300000},
-        data: {kind: 'tier1_ready', attemptId},
+        data: {kind, attemptId},
       }),
       new Promise<void>(resolve => {timer = setTimeout(resolve, 2000);}),
     ]);
@@ -87,11 +88,12 @@ export function createRecoveryHandler(
           ? details.reference : null,
       };
       await ref.update(failure);
+      await notify(data.alertToken, id, 'tier1_failed', send);
       return failure;
     }
     // Keep only the validated result, never the request, photo or provider error.
     await ref.update({state: 'ready', result: JSON.stringify(estimate)});
-    await notifyReady(data.alertToken, id, send);
+    await notify(data.alertToken, id, 'tier1_ready', send);
     return {state: 'ready', estimate};
   };
 }

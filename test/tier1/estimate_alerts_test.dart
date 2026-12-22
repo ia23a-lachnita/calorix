@@ -92,6 +92,23 @@ class _Device implements AlertDevice {
   }
 }
 
+class _Display implements EstimateAlertDisplayDevice {
+  bool optedIn = true, permission = true;
+  int shown = 0;
+  String? title, body, id;
+  @override
+  Future<bool> read() async => optedIn;
+  @override
+  Future<bool> allowed() async => permission;
+  @override
+  Future<void> show(String nextTitle, String nextBody, String attemptId) async {
+    shown++;
+    title = nextTitle;
+    body = nextBody;
+    id = attemptId;
+  }
+}
+
 void main() {
   final attempt = PhotoAttempt.create('uid', portionDate, 1);
   final pending = Tier1Meal(
@@ -117,10 +134,38 @@ void main() {
             [saved.withAttempt(PhotoAttempt.create('uid', portionDate, 3))],
             attempt.id),
         isNull);
-    expect(readyAttempt({'kind': 'other', 'attemptId': attempt.id}), isNull);
-    expect(readyAttempt({'kind': 'tier1_ready', 'attemptId': 1}), isNull);
-    expect(readyAttempt({'kind': 'tier1_ready', 'attemptId': attempt.id}),
-        attempt.id);
+    expect(
+        estimateAlertKind({'kind': 'other', 'attemptId': attempt.id}), isNull);
+    for (final kind in ['tier1_ready', 'tier1_failed']) {
+      expect(estimateAlertKind({'kind': kind}), kind);
+    }
+    expect(estimateAlertKind({'kind': 'unknown', 'attemptId': attempt.id}),
+        isNull);
+  });
+  test('display rechecks opt-in, permission and a pending failed meal',
+      () async {
+    final device = _Display();
+    final store = _Saved(pending);
+    final message = {'kind': 'tier1_failed', 'attemptId': attempt.id};
+    expect(await displayEstimateAlert(message, store, device), isTrue);
+    expect(device.shown, 1);
+    expect(device.title, 'Estimate not finished');
+    expect(device.body, 'Open Ravlo to try again or enter the meal yourself.');
+    expect(device.id, attempt.id);
+
+    expect(
+        await displayEstimateAlert(
+            {'kind': 'tier1_failed', 'attemptId': 1}, store, device),
+        isFalse);
+    device.optedIn = false;
+    expect(await displayEstimateAlert(message, store, device), isFalse);
+    device.optedIn = true;
+    device.permission = false;
+    expect(await displayEstimateAlert(message, store, device), isFalse);
+    device.permission = true;
+    store.meal = pending.withAnalysisPending(false);
+    expect(await displayEstimateAlert(message, store, device), isFalse);
+    expect(device.shown, 1);
   });
   test('completed attempt IDs stay out of portable records', () async {
     final root = await Directory.systemTemp.createTemp();
@@ -181,10 +226,12 @@ void main() {
     await pumpEventQueue();
     expect(opened, hasLength(2));
   });
-  for (final state in ['ready', 'missing']) {
-    testWidgets('tap after startup failure checks status only: $state',
+  for (final (state, minutes) in [('ready', 0), ('missing', 0), ('missing', 11)]) {
+    testWidgets(
+        'tap after startup failure checks status only: $state, $minutes min old',
         (t) async {
-      final live = PhotoAttempt.create('uid', DateTime.now(), 1);
+      final live = PhotoAttempt.create(
+          'uid', DateTime.now().subtract(Duration(minutes: minutes)), 1);
       final store = _Saved(pending.withAttempt(live));
       final cloud = _ColdCloud(state);
       final device = _Device()
@@ -204,6 +251,11 @@ void main() {
       if (state == 'ready') {
         expect(store.meal.completedAttemptId, live.id);
         expect(find.text('Check estimate'), findsNothing);
+      } else if (minutes > 10) {
+        // Never sent and too late to send: offer a fresh estimate.
+        expect(store.meal.attempt, isNull);
+        expect(find.text('Check estimate'), findsNothing);
+        expect(find.text('Estimate photo'), findsOneWidget);
       } else {
         expect(store.meal.attempt?.id, live.id);
         expect(find.text('Check estimate'), findsOneWidget);
