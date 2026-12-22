@@ -81,6 +81,8 @@ Future<void> visible(WidgetTester tester, Finder target,
   await tester.scrollUntilVisible(target, delta,
       scrollable: find.byType(Scrollable).first);
   await tester.pumpAndSettle();
+  await Scrollable.ensureVisible(tester.element(target), alignment: .5);
+  await tester.pumpAndSettle();
 }
 
 Future<_Store> _openMeal(WidgetTester tester, {_Cloud? cloud}) async {
@@ -305,8 +307,8 @@ void main() {
   });
   testWidgets('summary enters the editable form without duplicating it', (tester) async {
     await _openMeal(tester);
-    final offset = Scrollable.of(tester.element(find.text('Edit totals'))).position.pixels;
-    await tester.tap(find.text('Edit totals'));
+    final offset = Scrollable.of(tester.element(find.byTooltip('Edit totals'))).position.pixels;
+    await tester.tap(find.byTooltip('Edit totals'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 60));
     final input = find.widgetWithText(TextFormField, 'Meal name');
@@ -325,7 +327,7 @@ void main() {
       'dirty totals disable portion editing and committed manual totals require disclosure',
       (tester) async {
     final store = await _openMeal(tester);
-    await tester.tap(find.text('Edit totals'));
+    await tester.tap(find.byTooltip('Edit totals'));
     await tester.pumpAndSettle();
     final kcal = find.widgetWithText(TextFormField, 'Calories (kcal)');
     await tester.enterText(kcal, '999');

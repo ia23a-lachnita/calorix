@@ -279,7 +279,7 @@ void main() {
       await shot(tester, '08-estimate-more');
       await tester.drag(find.byType(ListView).first, const Offset(0, 2000));
       await tester.pumpAndSettle();
-      await tapCentred(tester, find.text('Edit totals'));
+      await tapCentred(tester, find.byTooltip('Edit totals'));
       await tester.pumpAndSettle();
       await shot(tester, '09-edit-totals');
     });

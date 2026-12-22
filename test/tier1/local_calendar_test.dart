@@ -55,9 +55,9 @@ void main() {
     await tester.ensureVisible(find.text('Local porridge'));
     await tester.tap(find.text('Local porridge'));
     await tester.pumpAndSettle();
-    expect(find.text('Edit totals'), findsOneWidget);
-    await tester.ensureVisible(find.text('Edit totals'));
-    await tester.tap(find.text('Edit totals'));
+    expect(find.byTooltip('Edit totals'), findsOneWidget);
+    await tester.ensureVisible(find.byTooltip('Edit totals'));
+    await tester.tap(find.byTooltip('Edit totals'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(TextFormField, 'Meal name'), findsOneWidget);
     expect(tester.takeException(), isNull);

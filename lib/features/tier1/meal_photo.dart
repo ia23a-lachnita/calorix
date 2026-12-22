@@ -33,6 +33,9 @@ class MealThumb extends StatelessWidget {
   }
 }
 
+/// Height of the uncropped photo above a meal's details.
+const mealPhotoHeight = 220.0;
+
 /// Read-only photo inspection; the editor and its unsaved fields stay underneath.
 class MealPhotoPreview extends StatelessWidget {
   const MealPhotoPreview(
@@ -57,13 +60,15 @@ class MealPhotoPreview extends StatelessWidget {
         child: InkWell(
             onTap: open,
             child: SizedBox(
-                height: 220,
+                height: mealPhotoHeight,
                 width: double.infinity,
                 child: Stack(fit: StackFit.expand, children: [
                   Image.file(File(photoPath),
                       fit: BoxFit.contain,
                       cacheHeight:
-                          (220 * MediaQuery.devicePixelRatioOf(context)).ceil(),
+                          (mealPhotoHeight *
+                                  MediaQuery.devicePixelRatioOf(context))
+                              .ceil(),
                       excludeFromSemantics: true,
                       errorBuilder: (_, __, ___) =>
                           const Center(child: Text(_unavailable))),

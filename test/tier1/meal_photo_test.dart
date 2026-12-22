@@ -259,7 +259,7 @@ void main() {
     await openSavedMeal(t, 'Saved photo');
     await t.pumpAndSettle();
     await _loadPhoto(t);
-    await t.tap(find.text('Edit totals'));
+    await t.tap(find.byTooltip('Edit totals'));
     await t.pumpAndSettle();
     final field = find.widgetWithText(TextFormField, 'Meal name');
     final editorScroll = find

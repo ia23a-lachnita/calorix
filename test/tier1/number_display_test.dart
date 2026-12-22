@@ -15,6 +15,8 @@ Future<void> visible(WidgetTester tester, Finder target,
   await tester.scrollUntilVisible(target, delta,
       scrollable: find.byType(Scrollable).first);
   await tester.pumpAndSettle();
+  await Scrollable.ensureVisible(tester.element(target), alignment: .5);
+  await tester.pumpAndSettle();
 }
 
 class _DisplayStore extends Tier1MealStore {
@@ -65,7 +67,7 @@ Future<void> open(WidgetTester tester, Tier1MealStore data,
   await openSavedMeal(tester, 'Floating meal');
   await tester.pumpAndSettle();
   if (!editTotals) return;
-  await tester.tap(find.text('Edit totals'));
+  await tester.tap(find.byTooltip('Edit totals'));
   await tester.pumpAndSettle();
 }
 
@@ -99,11 +101,11 @@ void main() {
     expect(find.text('Carbs'), findsOneWidget);
     expect(find.text('Fat'), findsOneWidget);
     expect(find.text('9.28 g served'), findsOneWidget);
-    expect(find.text('9.28 g eaten · 5% of protein target'), findsOneWidget);
+    expect(find.text('5% of protein target'), findsOneWidget);
     expect(find.text('33.6 g served'), findsOneWidget);
-    expect(find.text('33.6 g eaten · 13% of carbs target'), findsOneWidget);
+    expect(find.text('13% of carbs target'), findsOneWidget);
     expect(find.text('6.72 g served'), findsOneWidget);
-    expect(find.text('6.72 g eaten · 10% of fat target'), findsOneWidget);
+    expect(find.text('10% of fat target'), findsOneWidget);
   });
   for (final action in ['untouched', 'rename', 'change kcal', 'clear fat']) {
     testWidgets(
@@ -206,7 +208,7 @@ void main() {
     await tester.tap(find.text('Send photo'));
     await tester.pumpAndSettle();
     expect(cloud.calls, 1);
-    await tester.tap(find.text('Edit totals'));
+    await tester.tap(find.byTooltip('Edit totals'));
     await tester.pumpAndSettle();
     await visible(tester, field('Fat g (optional)'));
     expect(

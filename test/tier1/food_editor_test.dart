@@ -226,7 +226,7 @@ void main() {
   });
   testWidgets('dirty whole-meal edit disables food correction', (t) async {
     await open(t);
-    await t.tap(find.text('Edit totals'));
+    await t.tap(find.byTooltip('Edit totals'));
     await t.pumpAndSettle();
     await t.enterText(
         find.widgetWithText(TextFormField, 'Meal name'), 'Changed');

@@ -1398,6 +1398,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
   bool _initialOfferConsumed = false;
   MealAnalysisOperation? _joinedAnalysis;
   bool _captureHeroActive = false;
+  bool _photoScrolledAway = false;
   Animation<double>? _initialOfferAnimation;
   AnimationStatusListener? _initialOfferStatusListener;
   @override
@@ -2808,6 +2809,69 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
               disabledColor: AppColors.cameraOverlayText.withValues(alpha: .58),
               icon: Icon(icon)));
 
+  static const _scrolledBarHeight = 56.0;
+
+  bool _updateScrolledBar(int depth, ScrollMetrics metrics) {
+    if (depth != 0 || _meal.photoPath == null) return false;
+    // Switch before the details slide under the round photo buttons.
+    final scrolledAway =
+        metrics.pixels >= mealPhotoHeight - _scrolledBarHeight;
+    if (scrolledAway != _photoScrolledAway) {
+      setState(() => _photoScrolledAway = scrolledAway);
+    }
+    return false;
+  }
+
+  Widget _scrolledPhotoBar(BuildContext context) {
+    final theme = Theme.of(context);
+    Widget action(String label, IconData icon, VoidCallback? onPressed) =>
+        IconButton(
+            tooltip: label, onPressed: onPressed, icon: Icon(icon));
+    return Material(
+      key: const ValueKey('meal-scroll-bar'),
+      color: theme.scaffoldBackgroundColor,
+      elevation: 0,
+      child: SizedBox(
+        height: _scrolledBarHeight,
+        child: Row(children: [
+          if (Navigator.canPop(context))
+            action(
+                'Back', Icons.arrow_back, () => Navigator.maybePop(context))
+          else
+            const SizedBox(width: 12),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Text(
+              _meal.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w600),
+            ),
+          ),
+          if (_hasSaved)
+            action('Export meal', Icons.download_outlined,
+                _busy || _exporting ? null : _export),
+          action('Delete meal', Icons.delete_outline, _busy ? null : _delete),
+        ]),
+      ),
+    );
+  }
+
+  Widget _editTotalsButton() => Tooltip(
+        message: 'Edit totals',
+        excludeFromSemantics: true,
+        child: OutlinedButton.icon(
+          onPressed: _busy ? null : () => setState(() => _editTotals = true),
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            minimumSize: const Size(0, 40),
+          ),
+          icon: const Icon(Icons.edit_outlined, size: 18),
+          label: const Text('Edit', semanticsLabel: 'Edit totals'),
+        ),
+      );
+
   Widget _summary(BuildContext context, Tier1Nutrients served, String status) {
     final theme = Theme.of(context), scheme = theme.colorScheme;
     final fraction = _meal.consumedFraction ?? 1;
@@ -2838,10 +2902,8 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.headlineSmall
                         ?.copyWith(fontWeight: FontWeight.w600)))),
-        TextButton.icon(
-            onPressed: _busy ? null : () => setState(() => _editTotals = true),
-            icon: const Icon(Icons.edit_outlined, size: 18),
-            label: const Text('Edit totals')),
+        const SizedBox(width: 8),
+        _editTotalsButton(),
       ]),
       const SizedBox(height: 12),
       Container(
@@ -2854,17 +2916,20 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
             Semantics(
                 label: '${served.kcal.round()} kilocalories',
                 excludeSemantics: true,
-                child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      CountText(
-                          value: served.kcal.round(),
-                          style: theme.textTheme.headlineMedium
-                              ?.copyWith(fontWeight: FontWeight.w600)),
-                      Text(' kcal', style: theme.textTheme.bodyMedium),
-                    ])),
+                child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          CountText(
+                              value: served.kcal.round(),
+                              style: theme.textTheme.headlineMedium
+                                  ?.copyWith(fontWeight: FontWeight.w600)),
+                          Text(' kcal', style: theme.textTheme.bodyMedium),
+                        ]))),
             AnimatedSize(
                 duration: Motion.of(context, Motion.medium),
                 alignment: Alignment.topLeft,
@@ -2879,8 +2944,9 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                         style: theme.textTheme.bodyMedium)),
           ])),
       if (macros.any((macro) => macro.$2 != null)) ...[
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         Container(
+            key: const ValueKey('meal-summary-macros'),
             decoration: card,
             child: Column(children: [
               for (final (name, value, color, target) in macros)
@@ -2898,20 +2964,35 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                                   decoration: BoxDecoration(
                                       color: color, shape: BoxShape.circle)),
                               const SizedBox(width: 8),
-                              Expanded(child: Text(name)),
-                              MotionLabel(
-                                  key: ValueKey('meal-summary-served-$name'),
-                                  valueKey: value.toStringAsFixed(1),
-                                  text: '${_displayNutrient(value)} g served',
-                                  semanticLabel:
-                                      '$name ${_displayNutrient(value)} grams served',
-                                  style: theme.textTheme.titleSmall),
+                              Expanded(
+                                child: Wrap(
+                                  alignment: WrapAlignment.spaceBetween,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: 8,
+                                  runSpacing: 4,
+                                  children: [
+                                    Text(name),
+                                    MotionLabel(
+                                        key: ValueKey(
+                                            'meal-summary-served-$name'),
+                                        valueKey: value.toStringAsFixed(1),
+                                        text:
+                                            '${_displayNutrient(value)} g served',
+                                        semanticLabel:
+                                            '$name ${_displayNutrient(value)} grams served',
+                                        style: theme.textTheme.titleSmall),
+                                  ],
+                                ),
+                              ),
                             ]),
                             const SizedBox(height: 8),
                             if (target > 0) ...[
                               Builder(builder: (context) {
                                 final percent =
                                     (value * fraction / target * 100).round();
+                                final eaten =
+                                    _displayNutrient(value * fraction);
+                                final macro = name.toLowerCase();
                                 return Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.stretch,
@@ -2942,16 +3023,22 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                                             ),
                                           )),
                                       const SizedBox(height: 4),
-                                      MotionLabel(
-                                          key: ValueKey(
-                                              'meal-summary-eaten-$name'),
-                                          valueKey:
-                                              '${value * fraction}:$percent',
-                                          text:
-                                          '${_displayNutrient(value * fraction)} g eaten · $percent% of ${name.toLowerCase()} target',
-                                          semanticLabel:
-                                              '${_displayNutrient(value * fraction)} grams eaten, $percent percent of ${name.toLowerCase()} target',
-                                          style: theme.textTheme.bodySmall),
+                                      Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: MotionLabel(
+                                            key: ValueKey(
+                                                'meal-summary-eaten-$name'),
+                                            valueKey:
+                                                '${value * fraction}:$percent',
+                                            text: fraction == 1
+                                                ? '$percent% of $macro target'
+                                                : '$eaten g eaten · $percent% of $macro target',
+                                            semanticLabel: fraction == 1
+                                                ? '$percent percent of $macro target'
+                                                : '$eaten grams eaten, $percent percent of $macro target',
+                                            textAlign: TextAlign.left,
+                                            style: theme.textTheme.bodySmall),
+                                      ),
                                     ]);
                               }),
                             ] else
@@ -3045,7 +3132,14 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
               container: true,
               child: Form(
                 key: _form,
-                child: ListView(
+                child: NotificationListener<ScrollMetricsNotification>(
+                  // Also covers a page that gets shorter without a scroll.
+                  onNotification: (notification) => _updateScrolledBar(
+                      notification.depth, notification.metrics),
+                  child: NotificationListener<ScrollNotification>(
+                  onNotification: (notification) => _updateScrolledBar(
+                      notification.depth, notification.metrics),
+                  child: ListView(
                   padding: EdgeInsets.zero,
                   children: [
                     if (_meal.photoPath != null)
@@ -3165,6 +3259,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                           // A label read off the photo's barcode is no estimate.
                           if (_meal.photoPath != null &&
                               _meal.metadata['barcodeLabel'] == null) ...[
+                            if (summary) const SizedBox(height: 24),
                             Semantics(
                               header: true,
                               child: Text(
@@ -3179,8 +3274,8 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                               _estimateButton(hasEstimate: true),
                             ],
                           ],
-                          const SizedBox(height: 16),
                           if (!summary) ...[
+                            const SizedBox(height: 16),
                             if (blank) ...[
                               Align(
                                 alignment: Alignment.centerLeft,
@@ -3294,7 +3389,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                                   isRequired: true,
                                 ),
                               ),
-                              const SizedBox(height: 10),
+                              const SizedBox(height: 12),
                               Container(
                                 padding: const EdgeInsets.all(16),
                                 decoration: BoxDecoration(
@@ -3503,11 +3598,21 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                                           ),
                                         if (canCorrect)
                                           Wrap(
+                                            spacing: 16,
+                                            runSpacing: 4,
                                             children: [
                                               Tooltip(
                                                 message:
                                                     'Edit portion for $foodName',
                                                 child: TextButton(
+                                                  style:
+                                                      TextButton.styleFrom(
+                                                    padding: EdgeInsets.zero,
+                                                    minimumSize:
+                                                        const Size(44, 44),
+                                                    alignment: AlignmentDirectional
+                                                        .centerStart,
+                                                  ),
                                                   onPressed: _busy || _dirty
                                                       ? null
                                                       : () => _portion(index),
@@ -3520,6 +3625,14 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                                                 message:
                                                     'Change food for $foodName',
                                                 child: TextButton(
+                                                  style:
+                                                      TextButton.styleFrom(
+                                                    padding: EdgeInsets.zero,
+                                                    minimumSize:
+                                                        const Size(44, 44),
+                                                    alignment: AlignmentDirectional
+                                                        .centerStart,
+                                                  ),
                                                   onPressed: _busy || _dirty
                                                       ? null
                                                       : () => _food(index),
@@ -3723,9 +3836,11 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                         ],
                       ),
                     ),
-                  ],
+                                  ],
+                ),
                 ),
               ),
+                          ),
             ),
                       ),
                       ),
@@ -3740,35 +3855,37 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                         ),
             if (_meal.photoPath != null)
               Positioned(
-                top: 8,
-                left: 12,
-                right: 12,
+                top: _photoScrolledAway ? 0 : 8,
+                left: _photoScrolledAway ? 0 : 12,
+                right: _photoScrolledAway ? 0 : 12,
                 child: Semantics(
                   sortKey: const OrdinalSortKey(0.0),
                   container: true,
-                  child: Row(
-                    children: [
-                      if (Navigator.canPop(context))
-                        _heroAction(
-                          'Back',
-                          Icons.arrow_back,
-                          () => Navigator.maybePop(context),
+                  child: _photoScrolledAway
+                      ? _scrolledPhotoBar(context)
+                      : Row(
+                          children: [
+                            if (Navigator.canPop(context))
+                              _heroAction(
+                                'Back',
+                                Icons.arrow_back,
+                                () => Navigator.maybePop(context),
+                              ),
+                            const Spacer(),
+                            if (_hasSaved)
+                              _heroAction(
+                                'Export meal',
+                                Icons.download_outlined,
+                                _busy || _exporting ? null : _export,
+                              ),
+                            const SizedBox(width: 8),
+                            _heroAction(
+                              'Delete meal',
+                              Icons.delete_outline,
+                              _busy ? null : _delete,
+                            ),
+                          ],
                         ),
-                      const Spacer(),
-                      if (_hasSaved)
-                        _heroAction(
-                          'Export meal',
-                          Icons.download_outlined,
-                          _busy || _exporting ? null : _export,
-                        ),
-                      const SizedBox(width: 8),
-                      _heroAction(
-                        'Delete meal',
-                        Icons.delete_outline,
-                        _busy ? null : _delete,
-                      ),
-                    ],
-                  ),
                 ),
               ),
           ],

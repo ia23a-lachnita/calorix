@@ -104,6 +104,8 @@ class _Cloud extends Tier1Cloud {
 Future<void> visible(WidgetTester t, Finder f) async {
   await t.scrollUntilVisible(f, 150, scrollable: find.byType(Scrollable).first);
   await t.pumpAndSettle();
+  await Scrollable.ensureVisible(t.element(f), alignment: .5);
+  await t.pumpAndSettle();
 }
 
 Future<void> _open(

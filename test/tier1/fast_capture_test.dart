@@ -295,7 +295,7 @@ void main() {
     expect(store.records.single.cloudConsent, true);
     expect(store.records.single.consumedFraction, isNull);
     expect(store.records.single.photoPath, isNotNull);
-    await t.tap(find.text('Edit totals'));
+    await t.tap(find.byTooltip('Edit totals'));
     await t.pumpAndSettle();
     expect(
         t
@@ -325,8 +325,8 @@ void main() {
     await t.pump();
     await t.pump(const Duration(milliseconds: 60));
     expect(find.byType(Form, skipOffstage: false), findsOneWidget);
-    expect(find.text('Edit totals'), findsOneWidget);
-    final fades = find.ancestor(of: find.text('Edit totals'), matching: find.byType(FadeTransition));
+    expect(find.byTooltip('Edit totals'), findsOneWidget);
+    final fades = find.ancestor(of: find.byTooltip('Edit totals'), matching: find.byType(FadeTransition));
     expect(t.widgetList<FadeTransition>(fades).any((f) => f.opacity.value > 0 && f.opacity.value < 1), isTrue);
     await t.pumpAndSettle();
     expect(t.takeException(), isNull);
