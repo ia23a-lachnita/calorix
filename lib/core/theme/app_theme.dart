@@ -3,6 +3,28 @@ import '../system/system_ui.dart';
 import 'app_colors.dart';
 
 const _geist = 'Geist';
+const _linkOnDark = Color(0xFF7B93FF);
+
+TextTheme _typeHierarchy(TextTheme base) {
+  TextStyle? heading(TextStyle? style, {double? size}) => style?.copyWith(
+        fontFamily: _geist,
+        fontSize: size,
+        fontWeight: FontWeight.w600,
+        letterSpacing: -(size ?? style.fontSize ?? 0) * .03,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      );
+  return base.copyWith(
+    displayLarge: heading(base.displayLarge),
+    displayMedium: heading(base.displayMedium),
+    displaySmall: heading(base.displaySmall),
+    headlineLarge: heading(base.headlineLarge),
+    headlineMedium: heading(base.headlineMedium, size: 30),
+    headlineSmall: heading(base.headlineSmall),
+    titleLarge: base.titleLarge?.copyWith(fontWeight: FontWeight.w600),
+    titleMedium: base.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+    titleSmall: base.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+  );
+}
 
 abstract final class AppTheme {
   static ThemeData light() {
@@ -29,6 +51,7 @@ abstract final class AppTheme {
     );
 
     return base.copyWith(
+      textTheme: _typeHierarchy(base.textTheme),
       appBarTheme: const AppBarTheme(
         backgroundColor: AppColors.backgroundLight,
         elevation: 0,
@@ -157,6 +180,12 @@ abstract final class AppTheme {
     );
 
     return base.copyWith(
+      textTheme: _typeHierarchy(base.textTheme),
+      // The brand blue reaches only about 3.7:1 as text on dark surfaces.
+      textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(foregroundColor: _linkOnDark)),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(foregroundColor: _linkOnDark)),
       appBarTheme: const AppBarTheme(
         backgroundColor: AppColors.backgroundDark,
         elevation: 0,

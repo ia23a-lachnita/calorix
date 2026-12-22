@@ -49,7 +49,7 @@ class _DashboardTodayState extends State<DashboardToday> {
     final isToday = day == _day(widget.now);
     final ringSize = math.min(
         math.min(320.0, 240 * MediaQuery.textScalerOf(context).scale(1.0)),
-        MediaQuery.sizeOf(context).width - 60);
+        MediaQuery.sizeOf(context).width - 64);
     double sum(double? Function(Tier1Nutrients) get) => meals.fold(
         0.0,
         (v, m) =>
@@ -68,8 +68,13 @@ class _DashboardTodayState extends State<DashboardToday> {
       ('Carbs', sum((n) => n.carbsG), widget.targets.carbsG, AppColors.carbs),
       ('Fat', sum((n) => n.fatG), widget.targets.fatG, AppColors.fat)
     ];
-    final fractions = _MacroFractions(macros[0].$2 / macros[0].$3,
-        macros[1].$2 / macros[1].$3, macros[2].$2 / macros[2].$3);
+    double fraction(double value, int target) =>
+        target > 0 ? value / target : 0;
+    final fractions = _MacroFractions(
+        fraction(macros[0].$2, macros[0].$3),
+        fraction(macros[1].$2, macros[1].$3),
+        fraction(macros[2].$2, macros[2].$3));
+    final dark = theme.brightness == Brightness.dark;
     final label = theme.textTheme.labelSmall
         ?.copyWith(letterSpacing: 1.1, color: scheme.onSurfaceVariant);
     return SingleChildScrollView(
@@ -160,10 +165,30 @@ class _DashboardTodayState extends State<DashboardToday> {
                                   Text('of ${widget.targets.kcal}',
                                       style: theme.textTheme.bodySmall,
                                       textAlign: TextAlign.center),
-                                  Text(
-                                      '${(widget.targets.kcal - kcal).abs()} kcal ${kcal <= widget.targets.kcal ? 'left' : 'over'}',
-                                      style: theme.textTheme.labelMedium,
-                                      textAlign: TextAlign.center)
+                                  Container(
+                                      margin: const EdgeInsets.only(top: 4),
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 8, vertical: 3),
+                                      decoration: BoxDecoration(
+                                          color: (kcal <= widget.targets.kcal
+                                                  ? AppColors.green
+                                                  : AppColors.amber)
+                                              .withValues(
+                                                  alpha: dark ? .15 : .14),
+                                          borderRadius:
+                                              BorderRadius.circular(30)),
+                                      child: Text(
+                                          '${(widget.targets.kcal - kcal).abs()} kcal ${kcal <= widget.targets.kcal ? 'left' : 'over'}',
+                                          style: theme.textTheme.labelMedium?.copyWith(
+                                              color: kcal <= widget.targets.kcal
+                                                  ? (dark
+                                                      ? const Color(0xFF6DEBAA)
+                                                      : const Color(0xFF08703C))
+                                                  : (dark
+                                                      ? const Color(0xFFFFC65A)
+                                                      : const Color(0xFF805000)),
+                                              fontWeight: FontWeight.w600),
+                                          textAlign: TextAlign.center))
                                 ])))),
                 for (final (name, value, target, color) in macros)
                   Container(
@@ -172,40 +197,85 @@ class _DashboardTodayState extends State<DashboardToday> {
                       decoration: BoxDecoration(
                           color: scheme.surface,
                           borderRadius: BorderRadius.circular(14)),
-                      child: Column(children: [
-                        Row(children: [
-                          Container(
-                              width: 8,
-                              height: 8,
-                              decoration: BoxDecoration(
-                                  color: color, shape: BoxShape.circle)),
-                          const SizedBox(width: 8),
-                          Expanded(child: Text(name)),
-                          Expanded(
-                              child: Align(
-                                  alignment: Alignment.centerRight,
-                                  child: MotionLabel(
-                                      key: Key('today-macro-value-$name'),
-                                      valueKey: '${value.round()}/$target',
-                                      text: '${value.round()} / $target g',
-                                      semanticLabel:
-                                          '$name: ${value.round()} of $target grams',
-                                      textAlign: TextAlign.end))),
-                        ]),
-                        const SizedBox(height: 8),
-                        ExcludeSemantics(
-                            child: TweenAnimationBuilder<double>(
-                                key: Key('today-macro-progress-$name'),
-                                tween: Tween<double>(
-                                    end: (value / target).clamp(0.0, 1.0)),
-                                duration: Motion.of(context, Motion.medium),
-                                curve: Motion.curve,
-                                builder: (_, fraction, __) =>
-                                    LinearProgressIndicator(
-                                        value: fraction,
-                                        minHeight: 5,
-                                        color: color)))
-                      ])),
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              spacing: 8,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Row(mainAxisSize: MainAxisSize.min, children: [
+                                  Container(
+                                      width: 8,
+                                      height: 8,
+                                      decoration: BoxDecoration(
+                                          color: color,
+                                          shape: BoxShape.circle)),
+                                  const SizedBox(width: 8),
+                                  Text(name,
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w600)),
+                                ]),
+                                Wrap(
+                                    spacing: 6,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      MotionLabel(
+                                        key: Key('today-macro-value-$name'),
+                                        valueKey: '${value.round()}/$target',
+                                        text: '${value.round()}',
+                                        semanticLabel:
+                                            '$name: ${value.round()} of $target grams',
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                            fontFeatures: [
+                                              FontFeature.tabularFigures()
+                                            ]),
+                                      ),
+                                      ExcludeSemantics(
+                                          child: Text('/ $target g',
+                                              style: TextStyle(
+                                                  color: scheme
+                                                      .onSurfaceVariant))),
+                                      if (target > 0)
+                                        Container(
+                                          key: Key('today-macro-percent-$name'),
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 8, vertical: 3),
+                                          decoration: BoxDecoration(
+                                              color:
+                                                  color.withValues(alpha: .12),
+                                              borderRadius:
+                                                  BorderRadius.circular(20)),
+                                          child: Text(
+                                              '${(value / target * 100).round()}%',
+                                              style: theme.textTheme.labelSmall
+                                                  ?.copyWith(
+                                                      color: scheme.onSurface,
+                                                      fontWeight:
+                                                          FontWeight.w600)),
+                                        ),
+                                    ]),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            ExcludeSemantics(
+                                child: TweenAnimationBuilder<double>(
+                                    key: Key('today-macro-progress-$name'),
+                                    tween: Tween<double>(
+                                        end: fraction(value, target)
+                                            .clamp(0.0, 1.0)),
+                                    duration: Motion.of(context, Motion.medium),
+                                    curve: Motion.curve,
+                                    builder: (_, fraction, __) =>
+                                        LinearProgressIndicator(
+                                            value: fraction,
+                                            minHeight: 5,
+                                            color: color)))
+                          ])),
               ])),
           if (meals.any((m) =>
               m.served == null ||
@@ -273,13 +343,65 @@ class _DashboardTodayState extends State<DashboardToday> {
                   child: Text('Nothing logged on this day.')),
           for (final m in meals)
             Card(
+                margin: const EdgeInsets.only(top: 8),
                 child: ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                    horizontalTitleGap: 12,
                     leading: MealThumb(photoPath: m.photoPath),
-                    title: Text(m.name),
-                    subtitle: Text(m.served == null
-                        ? 'Nutrition not available'
-                        : '${(m.served!.kcal * (m.consumedFraction ?? 1)).round()} kcal'),
-                    trailing: const Icon(Icons.chevron_right),
+                    title: Text(m.name,
+                        style: const TextStyle(fontWeight: FontWeight.w600)),
+                    subtitleTextStyle: theme.textTheme.bodySmall
+                        ?.copyWith(color: scheme.onSurfaceVariant),
+                    leadingAndTrailingTextStyle: theme.textTheme.titleSmall
+                        ?.copyWith(color: scheme.onSurface),
+                    subtitle: Wrap(
+                      spacing: 6,
+                      runSpacing: 2,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(DateFormat.jm().format(m.capturedAt)),
+                        if (m.served == null)
+                          const Text('Nutrition not available'),
+                        if (MediaQuery.textScalerOf(context).scale(1) > 1.4 &&
+                            m.served != null)
+                          Text(
+                              '${(m.served!.kcal * (m.consumedFraction ?? 1)).round()} kcal',
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontFeatures: [
+                                    FontFeature.tabularFigures()
+                                  ])),
+                        for (final (macro, amount, color) in [
+                          ('Protein', m.served?.proteinG, AppColors.protein),
+                          ('Carbs', m.served?.carbsG, AppColors.carbs),
+                          ('Fat', m.served?.fatG, AppColors.fat),
+                        ])
+                          if (amount != null)
+                            Row(mainAxisSize: MainAxisSize.min, children: [
+                              Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                      color: color, shape: BoxShape.circle)),
+                              const SizedBox(width: 3),
+                              Text(
+                                  '${(amount * (m.consumedFraction ?? 1)).round()}g',
+                                  semanticsLabel:
+                                      '$macro ${(amount * (m.consumedFraction ?? 1)).round()} grams'),
+                            ]),
+                      ],
+                    ),
+                    trailing: MediaQuery.textScalerOf(context).scale(1) > 1.4
+                        ? null
+                        : m.served == null
+                            ? const Icon(Icons.chevron_right)
+                            : Text(
+                                '${(m.served!.kcal * (m.consumedFraction ?? 1)).round()} kcal',
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    fontFeatures: [
+                                      FontFeature.tabularFigures()
+                                    ])),
                     onTap: widget.onOpenMeal == null
                         ? null
                         : () => widget.onOpenMeal?.call(m))),

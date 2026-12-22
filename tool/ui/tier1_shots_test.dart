@@ -332,6 +332,14 @@ void main() {
       await tester.tap(find.text('Today'));
       await tester.pumpAndSettle();
       await shot(tester, '12-today');
+      final meals = tester.element(find.text('Recent meals'));
+      await Scrollable.ensureVisible(meals);
+      await tester.pumpAndSettle();
+      await shot(tester, '16-today-meals');
+      await Scrollable.ensureVisible(
+          tester.element(find.text('Change targets')),
+          alignment: 0.5);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Change targets'));
       await tester.pumpAndSettle();
       await shot(tester, '13-targets');
