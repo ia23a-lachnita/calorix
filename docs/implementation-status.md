@@ -1,3 +1,14 @@
+## Failure alerts and Today screen — 2026-12-23
+
+**Deployed and partly verified on the Samsung.** The [signed arm64 test build](https://github.com/ia23a-lachnita/calorix/actions/runs/51135982748) from `e053986` passed the full Flutter and backend suites. Its checksum matched the file installed on the SM-G780G. `recoverTier1Meal` was deployed on 2026-12-22 as `recovertier1meal-00003-xit`; the other six functions kept their revisions and an unauthenticated call returned 401.
+
+- **No food in the photo: passed.** A picture without food was sent and the app was closed and its process ended. "Estimate not finished" arrived within 8 seconds. Tapping it opened that meal with the reason and the ways to continue.
+- **Offline for more than 10 minutes: no late upload, but no alert.** With Battery Saver and the VPN on, Wi-Fi was off from Send (00:02:48 CET) until 00:13:25. By 00:18:45 there was no alert. The queued job had given up after 30 seconds, and Battery Saver blocks the network of its ordinary retry until Ravlo is opened. After reopening, the server received two status checks and no photo, and the meal said that the estimate took too long. Fix planned in `docs/superpowers/plans/2026-12-23-long-offline-estimate.md`.
+
+**Change.** The server now also sends `tier1_failed`. The phone shows an alert when an estimate fails, checks once more after the send window instead of ending silently, and no longer leaves a never-sent photo as "Your request is saved". Today shows calories left, target shares and macros per meal again, headings are semibold, and dark links meet 4.5:1 contrast.
+
+Both local test meals and the sample pictures were removed. Wi-Fi, mobile data, Battery Saver, the VPN and alerts are as before.
+
 ## Refresh after a background estimate finishes — 2026-12-15
 
 **Verified on Samsung.** The [signed arm64 test build](https://github.com/ia23a-lachnita/calorix/actions/runs/49616303264) from `1b78d5e` passed 1,304 Flutter tests and 5,386 backend tests with one skip each. Its certificate and installed checksum matched. The SM-G780G had Battery Saver and VPN enabled and no default network at Send. Each run logged a status check, one photo submission and one final status check, all HTTP 200.
