@@ -5,15 +5,53 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 import 'analysis_failure.dart';
 import 'local_meal.dart';
 import 'local_meal_store.dart';
+import 'photo_attempt.dart';
 
 const _channel = 'tier1_estimates';
+const _channelName = 'Estimate alerts';
+const _notFinishedTitle = 'Estimate not finished';
+const _notFinishedBody = 'Open Ravlo to try again or enter the meal yourself.';
+const _readyTitle = 'Estimate ready';
+const _readyBody = 'Open Ravlo to review your meal.';
+const estimateReminderDelay = Duration(minutes: 10, seconds: 30);
 const _settings = InitializationSettings(
   android: AndroidInitializationSettings('ic_estimate'),
 );
+const _details = NotificationDetails(
+  android: AndroidNotificationDetails(_channel, _channelName,
+      visibility: NotificationVisibility.private,
+      importance: Importance.high,
+      priority: Priority.high,
+      onlyAlertOnce: true),
+);
+
+int estimateAlertNotificationId(String attemptId) =>
+    int.parse(attemptId.substring(0, 8), radix: 16) & 0x7fffffff;
+
+/// A reminder must never clear or replace the ready or failed alert, which uses
+/// its own ID derived from the same attempt.
+int estimateReminderNotificationId(String attemptId) =>
+    (int.parse(attemptId.substring(0, 8), radix: 16) ^ 0x5a5a5a5a) &
+    0x7fffffff;
+
+/// Scheduled at the end of the send window so the owner hears back even if no
+/// background job may run.
+class EstimateReminder {
+  EstimateReminder(PhotoAttempt attempt)
+      : attemptId = attempt.id,
+        at = attempt.started.add(estimateReminderDelay);
+  final String attemptId;
+  final DateTime at;
+  int get id => estimateReminderNotificationId(attemptId);
+  String get title => _notFinishedTitle;
+  String get body => _notFinishedBody;
+  String get payload => attemptId;
+}
 
 String? estimateAlertKind(Map<String, dynamic> data) {
   final kind = data['kind'];
@@ -43,12 +81,15 @@ abstract interface class AlertDevice {
   Future<String?> register();
   Future<String?> listen(void Function(String) onTap);
   Future<void> cancel();
+  Future<void> scheduleReminder(EstimateReminder reminder);
+  Future<void> clearReminder(String attemptId);
 }
 
 abstract interface class EstimateAlertDisplayDevice {
   Future<bool> read();
   Future<bool> allowed();
   Future<void> show(String title, String body, String attemptId);
+  Future<void> clearReminder(String attemptId);
 }
 
 Future<bool> displayEstimateAlert(Map<String, dynamic> data,
@@ -56,23 +97,22 @@ Future<bool> displayEstimateAlert(Map<String, dynamic> data,
   try {
     final kind = estimateAlertKind(data);
     final id = data['attemptId'];
-    if (kind == null ||
-        !validEstimateReference(id) ||
-        !await device.read() ||
-        !await device.allowed()) {
-      return false;
+    if (kind == null || !validEstimateReference(id)) return false;
+    try {
+      await device.clearReminder(id as String);
+    } catch (_) {
+      // A reminder failure must never hide a ready or failed alert.
     }
+    if (!await device.read() || !await device.allowed()) return false;
     final meals = await store.load();
-    final meal = alertMeal(meals, id as String);
+    final meal = alertMeal(meals, id);
     if (meal == null || (kind == 'tier1_failed' && meal.attempt?.id != id)) {
       return false;
     }
     if (!await device.read() || !await device.allowed()) return false;
     await device.show(
-        kind == 'tier1_failed' ? 'Estimate not finished' : 'Estimate ready',
-        kind == 'tier1_failed'
-            ? 'Open Ravlo to try again or enter the meal yourself.'
-            : 'Open Ravlo to review your meal.',
+        kind == 'tier1_failed' ? _notFinishedTitle : _readyTitle,
+        kind == 'tier1_failed' ? _notFinishedBody : _readyBody,
         id);
     return true;
   } catch (_) {
@@ -110,6 +150,29 @@ class EstimateAlerts {
       return true;
     } catch (_) {
       return enabled();
+    }
+  }
+
+  Future<bool> scheduleReminder(PhotoAttempt attempt) async {
+    try {
+      if (!validEstimateReference(attempt.id) ||
+          !await _device.read() ||
+          !await _device.allowed()) {
+        return false;
+      }
+      await _device.scheduleReminder(EstimateReminder(attempt));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> clearReminder(String attemptId) async {
+    try {
+      if (!validEstimateReference(attemptId)) return;
+      await _device.clearReminder(attemptId);
+    } catch (_) {
+      // Optional reminders must never affect sending or recovery.
     }
   }
 
@@ -172,14 +235,16 @@ class _AndroidAlerts implements AlertDevice, EstimateAlertDisplayDevice {
     return FirebaseMessaging.instance.getToken();
   }
 
+  DidReceiveNotificationResponseCallback? _onTap;
+
   @override
   Future<String?> listen(void Function(String) onTap) async {
+    _onTap = (response) {
+      final id = response.payload;
+      if (id != null) onTap(id);
+    };
     await plugin.initialize(
-        settings: _settings,
-        onDidReceiveNotificationResponse: (response) {
-          final id = response.payload;
-          if (id != null) onTap(id);
-        });
+        settings: _settings, onDidReceiveNotificationResponse: _onTap);
     final launch = await plugin.getNotificationAppLaunchDetails();
     return launch?.didNotificationLaunchApp == true
         ? launch?.notificationResponse?.payload
@@ -193,6 +258,34 @@ class _AndroidAlerts implements AlertDevice, EstimateAlertDisplayDevice {
         await plugin.cancel(id: item.id!);
       }
     }
+    // Switching alerts off clears scheduled reminders as well as shown ones.
+    for (final item in await plugin.pendingNotificationRequests()) {
+      if (validEstimateReference(item.payload)) {
+        await plugin.cancel(id: item.id);
+      }
+    }
+  }
+
+  @override
+  Future<void> scheduleReminder(EstimateReminder reminder) async {
+    await plugin.initialize(
+        settings: _settings, onDidReceiveNotificationResponse: _onTap);
+    await plugin.zonedSchedule(
+      id: reminder.id,
+      title: reminder.title,
+      body: reminder.body,
+      scheduledDate: tz.TZDateTime.from(reminder.at.toUtc(), tz.UTC),
+      notificationDetails: _details,
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      payload: reminder.payload,
+    );
+  }
+
+  @override
+  Future<void> clearReminder(String attemptId) async {
+    if (!validEstimateReference(attemptId)) return;
+    // On Android cancelling an ID removes a shown and a scheduled notification.
+    await plugin.cancel(id: estimateReminderNotificationId(attemptId));
   }
 
   @override
@@ -200,17 +293,11 @@ class _AndroidAlerts implements AlertDevice, EstimateAlertDisplayDevice {
     await plugin.initialize(settings: _settings);
     if (!await allowed() || !await read()) return;
     await plugin.show(
-      id: int.parse(attemptId.substring(0, 8), radix: 16) & 0x7fffffff,
+      id: estimateAlertNotificationId(attemptId),
       title: title,
       body: body,
       payload: attemptId,
-      notificationDetails: const NotificationDetails(
-        android: AndroidNotificationDetails(_channel, 'Estimate alerts',
-            visibility: NotificationVisibility.private,
-            importance: Importance.high,
-            priority: Priority.high,
-            onlyAlertOnce: true),
-      ),
+      notificationDetails: _details,
     );
   }
 }

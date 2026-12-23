@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:calorix/features/tier1/analysis_failure.dart';
 import 'package:calorix/features/tier1/estimate_recovery.dart';
 import 'package:calorix/features/tier1/estimate_schedule.dart';
 import 'package:calorix/features/tier1/estimate_signal.dart';
@@ -31,6 +32,7 @@ class _Cloud implements RecoveryCloud {
   void Function()? beforeUpload;
   final requests = <PhotoAttempt>[];
   String state = 'missing';
+  bool stateForPhoto = false;
   final calls = <String>[];
   EstimateDispatch dispatch = EstimateDispatch.sendNow;
   Object? scheduleError;
@@ -68,7 +70,7 @@ class _Cloud implements RecoveryCloud {
     if (state == 'offline') throw const SocketException('offline');
     if (requestError != null) throw requestError!;
     return {
-      'state': photoPath == null ? state : 'ready',
+      'state': photoPath == null || stateForPhoto ? state : 'ready',
       'estimate': portionAnalysis()
     };
   }
@@ -484,7 +486,7 @@ void main() {
       await registerEstimateTask(tasks, attempt.id, offline: offline);
       final call = tasks.registration;
       expect(call.positionalArguments, [
-        'tier1-photo-estimate-${attempt.id}',
+        'tier1-photo-estimate-${attempt.id}-0',
         offline ? 'tier1-photo-queued' : 'tier1-photo-estimate'
       ]);
       final args = call.namedArguments;
@@ -494,11 +496,290 @@ void main() {
       expect(args[#initialDelay],
           offline ? Duration.zero : const Duration(seconds: 15));
       expect(args[#existingWorkPolicy], ExistingWorkPolicy.keep);
-      expect(args[#inputData], {'attempt': attempt.id});
+      expect(args[#inputData], {'attempt': attempt.id, 'round': 0});
+      expect(args[#tag], 'tier1-photo-estimate-${attempt.id}');
       expect((args[#constraints] as Constraints).networkType,
           NetworkType.connected);
     });
   }
+
+  test('a later round gets a unique name, the shared tag and its round input',
+      () async {
+    final tasks = _Tasks();
+    await registerEstimateTask(tasks, attempt.id, offline: true, round: 4);
+    final call = tasks.registration;
+    expect(call.positionalArguments, [
+      'tier1-photo-estimate-${attempt.id}-4',
+      queuedEstimateTask,
+    ]);
+    final args = call.namedArguments;
+    expect(args[#inputData], {'attempt': attempt.id, 'round': 4});
+    expect(args[#tag], 'tier1-photo-estimate-${attempt.id}');
+    expect(args[#expedited], true);
+    expect(args[#existingWorkPolicy], ExistingWorkPolicy.keep);
+    expect(args[#outOfQuotaPolicy],
+        OutOfQuotaPolicy.runAsNonExpeditedWorkRequest);
+    expect((args[#constraints] as Constraints).networkType,
+        NetworkType.connected);
+  });
+
+  for (final (round, polls) in [(0, 30), (1, 60), (10, 60)]) {
+    test('queued round $round polls for up to $polls seconds', () async {
+      final waits = <Duration>[];
+      final done = await runQueuedEstimate(
+        round: round,
+        checkOffline: () async => true,
+        checkEstimate: () async => true,
+        pause: (duration) async => waits.add(duration),
+      );
+      expect(done, isTrue);
+      expect(waits, List.filled(polls, const Duration(seconds: 1)));
+    });
+  }
+
+  test('a failed round waits until 60 s before registering the next round',
+      () async {
+    var time = now;
+    final waits = <Duration>[];
+    final registered = <int>[];
+    final done = await runQueuedEstimateRound(
+      round: 0,
+      now: () => time,
+      checkOffline: () async => false,
+      checkEstimate: () async => false,
+      pause: (duration) async {
+        waits.add(duration);
+        time = time.add(duration);
+      },
+      canContinue: () async => true,
+      registerNext: (round) async {
+        expect(time.difference(now), const Duration(seconds: 60));
+        registered.add(round);
+      },
+    );
+    expect(done, isTrue);
+    expect(waits, [
+      const Duration(seconds: 2),
+      const Duration(seconds: 58),
+    ]);
+    expect(registered, [1]);
+  });
+
+  test('no next round is registered after round 10', () async {
+    final registered = <int>[];
+    final done = await runQueuedEstimateRound(
+      round: 10,
+      now: () => now,
+      checkOffline: () async => false,
+      checkEstimate: () async => false,
+      pause: (_) async {},
+      canContinue: () async => true,
+      registerNext: (round) async => registered.add(round),
+    );
+    expect(done, isTrue);
+    expect(registered, isEmpty);
+  });
+
+  test('no next round is registered after a result', () async {
+    final registered = <int>[];
+    final done = await runQueuedEstimateRound(
+      round: 0,
+      now: () => now,
+      checkOffline: () async => false,
+      checkEstimate: () async => true,
+      pause: (_) async {},
+      canContinue: () async => true,
+      registerNext: (round) async => registered.add(round),
+    );
+    expect(done, isTrue);
+    expect(registered, isEmpty);
+  });
+
+  for (final change in ['window', 'deleted', 'edited']) {
+    test('no next round after the $change', () async {
+      var time = now;
+      if (change == 'window') {
+        time = now.add(const Duration(minutes: 10));
+      } else if (change == 'deleted') {
+        await store.delete('one');
+      } else {
+        await store.save((await store.load()).single.withRevision(2));
+      }
+      final registered = <int>[];
+      final done = await runQueuedEstimateRound(
+        round: 0,
+        now: () => time,
+        checkOffline: () async => false,
+        checkEstimate: () async => false,
+        pause: (duration) async => time = time.add(duration),
+        canContinue: () => estimateStillSendable(store, attempt.id, time),
+        registerNext: (round) async => registered.add(round),
+      );
+      expect(done, isTrue);
+      expect(registered, isEmpty);
+    });
+  }
+
+  test('a failed next-round registration returns false', () async {
+    final done = await runQueuedEstimateRound(
+      round: 0,
+      now: () => now,
+      checkOffline: () async => false,
+      checkEstimate: () async => false,
+      pause: (_) async {},
+      canContinue: () async => true,
+      registerNext: (round) async => throw StateError('quota exhausted'),
+    );
+    expect(done, isFalse);
+  });
+
+  test('an attempt is still sendable only with its revision and time left',
+      () async {
+    expect(await estimateStillSendable(store, attempt.id, now), isTrue);
+    expect(
+        await estimateStillSendable(
+            store, attempt.id, now.add(const Duration(minutes: 10))),
+        isFalse);
+    expect(await estimateStillSendable(store, 'invalid', now), isFalse);
+    await store.save((await store.load()).single.withRevision(2));
+    expect(await estimateStillSendable(store, attempt.id, now), isFalse);
+  });
+
+  test('an offline-queued send asks for a reminder', () async {
+    cloud.dispatch = EstimateDispatch.queuedOffline;
+    final meal = (await store.load()).single;
+    final reminders = <PhotoAttempt>[];
+    await expectLater(
+        resolveEstimate(store, meal, cloud, () => now,
+            initial: true,
+            scheduleReminder: (attempt) async => reminders.add(attempt)),
+        throwsA(isA<EstimateWaiting>()));
+    expect(reminders, hasLength(1));
+    expect(reminders.single.id, attempt.id);
+    expect(reminders.single.started, attempt.started);
+  });
+
+  test('a failing reminder never changes queued or sent results', () async {
+    cloud.dispatch = EstimateDispatch.queuedOffline;
+    final meal = (await store.load()).single;
+    await expectLater(
+        resolveEstimate(store, meal, cloud, () => now,
+            initial: true,
+            scheduleReminder: (_) =>
+                throw StateError('notifications unavailable')),
+        throwsA(isA<EstimateWaiting>()));
+    expect((await store.load()).single.attempt?.id, attempt.id);
+    cloud.dispatch = EstimateDispatch.sendNow;
+    final result = await resolveEstimate(store, meal, cloud, () => now,
+        initial: true,
+        scheduleReminder: (_) =>
+            throw StateError('notifications unavailable'));
+    expect(result['mealName'], isNotNull);
+    expect(cloud.calls, ['photo']);
+  });
+
+  test('a submitted photo that is processing clears the reminder once',
+      () async {
+    cloud
+      ..state = 'processing'
+      ..stateForPhoto = true;
+    final cleared = <String>[];
+    await expectLater(
+        resolveEstimate(store, (await store.load()).single, cloud, () => now,
+            initial: true,
+            pause: (_) async {},
+            clearReminder: (id) async => cleared.add(id)),
+        throwsA(isA<EstimateWaiting>()));
+    expect(cloud.calls.where((call) => call == 'photo'), hasLength(1));
+    expect(cleared, [attempt.id]);
+  });
+
+  test('processing seen by a status check clears the reminder once', () async {
+    cloud.state = 'processing';
+    final cleared = <String>[];
+    await expectLater(
+        resolveEstimate(store, (await store.load()).single, cloud, () => now,
+            statusOnly: true,
+            pause: (_) async {},
+            clearReminder: (id) async => cleared.add(id)),
+        throwsA(isA<EstimateWaiting>()));
+    expect(cloud.calls.first, 'status');
+    expect(cleared, [attempt.id]);
+  });
+
+  test('foreground result, failure and changed attempt clear the reminder',
+      () async {
+    final cleared = <String>[];
+    Future<void> clear(String id) async => cleared.add(id);
+    cloud.state = 'ready';
+    final meal = (await store.load()).single;
+    final result =
+        await resolveEstimate(store, meal, cloud, () => now, clearReminder: clear);
+    expect(result['mealName'], isNotNull);
+    expect(cleared, [attempt.id]);
+
+    cleared.clear();
+    cloud.state = 'failed';
+    await expectLater(
+        resolveEstimate(store, meal, cloud, () => now, clearReminder: clear),
+        throwsA(isA<AnalysisFailure>()));
+    expect(cleared, [attempt.id]);
+
+    cleared.clear();
+    cloud.state = 'ready';
+    await store.save(meal.withRevision(2));
+    await expectLater(
+        resolveEstimate(store, (await store.load()).single, cloud, () => now,
+            clearReminder: clear),
+        throwsA(isA<Exception>()));
+    expect(cleared, [attempt.id]);
+  });
+
+  test('background settlement clears the reminder and transport failure keeps it',
+      () async {
+    final cleared = <String>[];
+    Future<void> clear(String id) async => cleared.add(id);
+    Future<bool> check(String state, {int minutes = 1}) {
+      cloud.state = state;
+      return backgroundEstimate(
+          store, attempt.id, cloud, () => now.add(Duration(minutes: minutes)),
+          clearReminder: clear);
+    }
+
+    expect(await check('processing'), isTrue);
+    expect(cleared, [attempt.id]);
+    cleared.clear();
+    expect(await check('ready'), isTrue);
+    expect(cleared, [attempt.id]);
+    cleared.clear();
+    expect(await check('failed'), isTrue);
+    expect(cleared, [attempt.id]);
+    cleared.clear();
+    expect(await check('offline'), isFalse);
+    expect(cleared, isEmpty);
+    cleared.clear();
+    expect(await check('missing', minutes: 10), isTrue);
+    expect(cleared, [attempt.id]);
+  });
+
+  test('edited or deleted meals clear the reminder when the job settles',
+      () async {
+    final cleared = <String>[];
+    Future<void> clear(String id) async => cleared.add(id);
+    await store.save((await store.load()).single.withRevision(2));
+    expect(
+        await backgroundEstimate(store, attempt.id, cloud, () => now,
+            clearReminder: clear),
+        isTrue);
+    expect(cleared, [attempt.id]);
+    cleared.clear();
+    await store.delete('one');
+    expect(
+        await backgroundEstimate(store, attempt.id, cloud, () => now,
+            clearReminder: clear),
+        isTrue);
+    expect(cleared, [attempt.id]);
+  });
 
   group('decideEstimateDispatch scheduling policy', () {
     test('a fast offline hint queues without touching the online schedule',

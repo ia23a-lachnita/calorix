@@ -56,18 +56,26 @@ void _estimateDispatcher() {
     if (id is! String || (task != estimateTask && task != queuedEstimateTask)) {
       return true;
     }
+    final round = input?['round'];
+    final currentRound = round is int && round >= 0 ? round : 0;
     final documents = await getApplicationDocumentsDirectory();
     final store = Tier1MealStore(Directory('${documents.path}/tier1'));
     Future<bool> check() =>
         backgroundEstimate(store, id, _photoCloud(), DateTime.now,
             onReady: signalEstimateReady,
             alert: (attemptId, {required failed}) =>
-                displayEstimateAlertForAttempt(attemptId, failed: failed));
+                displayEstimateAlertForAttempt(attemptId, failed: failed),
+            clearReminder: _alerts.clearReminder);
     if (task == estimateTask) return check();
-    return runQueuedEstimate(
+    return runQueuedEstimateRound(
+      round: currentRound,
       checkOffline: noVisibleTransport,
       checkEstimate: check,
       pause: (duration) => Future<void>.delayed(duration),
+      canContinue: () => estimateStillSendable(store, id, DateTime.now()),
+      registerNext: (nextRound) =>
+          registerEstimateTask(Workmanager(), id, offline: true, round: nextRound),
+      now: DateTime.now,
     );
   });
 }

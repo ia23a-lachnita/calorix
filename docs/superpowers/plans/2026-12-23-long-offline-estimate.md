@@ -27,7 +27,7 @@ message and only two status checks. Earlier checks reconnected within 30 s and m
 3. **No stale reminder.** Clear it, pending or already shown, by attempt ID:
    - when the background job settles (`backgroundEstimate` returned `true`, which includes "server is processing");
    - in the message handler for a `tier1_ready` or `tier1_failed` message, before showing the alert;
-   - when the foreground saves, fails or discards the result, and when it gets "processing" for a submitted photo;
+   - when the foreground saves, fails or discards the result, and when the server reports "processing";
    - when the meal is deleted, or edited so that the attempt no longer applies;
    - switching alerts off clears all pending ones as well as shown ones.
 4. Manifest: add only `ScheduledNotificationReceiver` (not exported). No boot receiver: after a restart the meal still settles

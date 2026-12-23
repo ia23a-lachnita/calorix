@@ -299,7 +299,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
     final editing = editor != null && editor._meal.id == meal.id;
     if (editing && !editor._canReceiveEstimate(id)) return;
     final operation = recoverEstimate(store, meal, cloud, widget.clock.now,
-        statusOnly: true);
+        statusOnly: true, clearReminder: widget.alerts?.clearReminder);
     if (editing) editor._receiveEstimate(operation);
     unawaited(_refreshAfterAnalysis(store, operation));
   }
@@ -319,7 +319,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
       if (meal.attempt != null && cloud is RecoveryCloud &&
           MealAnalysisOperations.active(store, meal.id) == null) {
         final operation = recoverEstimate(store, meal, cloud, widget.clock.now,
-            statusOnly: true);
+            statusOnly: true, clearReminder: widget.alerts?.clearReminder);
         unawaited(_refreshAfterAnalysis(store, operation));
       }
       await _open(meal, allowRoute: canOpen);
@@ -336,7 +336,8 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
     if (cloud is! RecoveryCloud || store == null) return;
     for (final meal in _meals) {
       if (meal.attempt == null || MealAnalysisOperations.active(store, meal.id) != null) continue;
-      final operation = recoverEstimate(store, meal, cloud, widget.clock.now);
+      final operation = recoverEstimate(store, meal, cloud, widget.clock.now,
+          clearReminder: widget.alerts?.clearReminder);
       unawaited(_refreshAfterAnalysis(store, operation));
     }
   }
@@ -438,6 +439,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
                 : null,
             store: _store!,
             targets: _targets,
+            alerts: widget.alerts,
             cloud: widget.cloud,
             correction: widget.correction,
             clock: widget.clock,
@@ -1332,6 +1334,7 @@ class _MealEditor extends StatefulWidget {
       this.openingAnalysis,
       required this.store,
       required this.targets,
+      this.alerts,
       this.cloud,
       this.correction,
       required this.clock,
@@ -1347,6 +1350,7 @@ class _MealEditor extends StatefulWidget {
   final Clock clock;
   final Tier1MealStore store;
   final Tier1Targets targets;
+  final EstimateAlerts? alerts;
   final Tier1Cloud? cloud;
   final Tier1CorrectionService? correction;
   final WorkflowSink workflow;
@@ -1684,8 +1688,12 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
   }
 
   Future<void> _persist(Tier1Meal meal) async {
+    final previousAttempt = _meal.attempt?.id;
     await widget.store.save(meal);
     _meal = (await widget.store.load()).firstWhere((m) => m.id == meal.id);
+    if (previousAttempt != null && _meal.attempt?.id != previousAttempt) {
+      await widget.alerts?.clearReminder(previousAttempt);
+    }
     _hasSaved = true;
     if (_pendingEvents.isNotEmpty) {
       final events = List<Map<String, dynamic>>.of(_pendingEvents);
@@ -1862,7 +1870,8 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
   void _checkEstimate() {
     final cloud = widget.cloud;
     if (cloud is! RecoveryCloud) return;
-    final operation = recoverEstimate(widget.store, _meal, cloud, widget.clock.now);
+    final operation = recoverEstimate(widget.store, _meal, cloud, widget.clock.now,
+        clearReminder: widget.alerts?.clearReminder);
     setState(() => _joinAnalysis(operation));
   }
 
@@ -2032,7 +2041,13 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
         if (cloud == null) throw StateError('Cloud unavailable');
         final result = cloud is RecoveryCloud
             ? await resolveEstimate(store, preflightMeal.withRevision(expectedRevision),
-                cloud, clock.now, initial: true)
+                cloud, clock.now, initial: true,
+                scheduleReminder: widget.alerts == null
+                    ? null
+                    : (attempt) async {
+                        await widget.alerts?.scheduleReminder(attempt);
+                      },
+                clearReminder: widget.alerts?.clearReminder)
             : await cloud.analyze(photoPath, consent: true);
         _trace('analysis_returned', {
           'clientAnalysisMs': duration(started),
@@ -2532,10 +2547,12 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                 ]));
     if (confirmed != true) return;
     try {
+      final attemptId = _meal.attempt?.id;
       _deleted = true;
       _pendingEvents.clear();
       await widget.store.delete(_meal.id);
       MealAnalysisOperations.clear(widget.store, _meal.id);
+      if (attemptId != null) await widget.alerts?.clearReminder(attemptId);
       if (mounted) Navigator.pop(context);
     } catch (_) {
       _deleted = false;

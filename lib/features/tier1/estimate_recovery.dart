@@ -162,7 +162,53 @@ Future<Map<String, dynamic>> resolveEstimate(Tier1MealStore store,
     Tier1Meal meal, RecoveryCloud cloud, DateTime Function() now,
     {bool initial = false,
     bool background = false,
-    bool statusOnly = false}) async {
+    bool statusOnly = false,
+    Future<void> Function(Duration duration) pause = Future<void>.delayed,
+    Future<void> Function(PhotoAttempt attempt)? scheduleReminder,
+    Future<void> Function(String attemptId)? clearReminder}) async {
+  final attempt = meal.attempt!;
+  // A reminder failure must never affect sending or recovery.
+  Future<void> remind() async {
+    try {
+      await scheduleReminder?.call(attempt);
+    } catch (_) {}
+  }
+
+  Future<void> clear() async {
+    try {
+      await clearReminder?.call(attempt.id);
+    } catch (_) {}
+  }
+
+  // Waiting and connection errors keep the reminder. Every final answer, and
+  // a photo the server has accepted, clears it.
+  try {
+    final result = await _resolveEstimate(store, meal, cloud, now,
+        initial: initial,
+        background: background,
+        statusOnly: statusOnly,
+        pause: pause,
+        onQueued: remind,
+        onAccepted: clear);
+    await clear();
+    return result;
+  } on AnalysisFailure {
+    await clear();
+    rethrow;
+  } on _Changed {
+    await clear();
+    rethrow;
+  }
+}
+
+Future<Map<String, dynamic>> _resolveEstimate(Tier1MealStore store,
+    Tier1Meal meal, RecoveryCloud cloud, DateTime Function() now,
+    {required bool initial,
+    required bool background,
+    required bool statusOnly,
+    required Future<void> Function(Duration duration) pause,
+    required Future<void> Function() onQueued,
+    required Future<void> Function() onAccepted}) async {
   final attempt = meal.attempt!;
   Future<bool> current() async => (await store.load()).any((saved) =>
       saved.id == meal.id &&
@@ -193,14 +239,17 @@ Future<Map<String, dynamic>> resolveEstimate(Tier1MealStore store,
       // Even if scheduling is unavailable, finish the active request and
       // leave its ID available to a cold launch.
     }
-    if (dispatch == EstimateDispatch.queuedOffline) throw const EstimateWaiting();
+    if (dispatch == EstimateDispatch.queuedOffline) {
+      await onQueued();
+      throw const EstimateWaiting();
+    }
   }
   final request = pending
       ? await _bindFirstOwner(store, attempt, cloud, now,
           statusOnly: statusOnly, current: current)
       : attempt;
   var send = initial && !statusOnly;
-  var sent = false;
+  var sent = false, accepted = false;
   for (var check = 0; check < 31; check++) {
     if (send) {
       if (sent || !attempt.canSend(now())) {
@@ -239,8 +288,10 @@ Future<Map<String, dynamic>> resolveEstimate(Tier1MealStore store,
         }
         send = true;
       case 'processing':
+        if (!accepted) await onAccepted();
+        accepted = true;
         if (background || check == 30) throw const EstimateWaiting();
-        await Future<void>.delayed(const Duration(seconds: 2));
+        await pause(const Duration(seconds: 2));
       case 'failed':
         final ref = response['reference'];
         throw AnalysisFailure(
@@ -257,7 +308,40 @@ Future<Map<String, dynamic>> resolveEstimate(Tier1MealStore store,
   throw const EstimateWaiting();
 }
 
+/// True only while the saved meal still consents, still holds this exact
+/// attempt and is inside its send window.
+Future<bool> estimateStillSendable(
+    Tier1MealStore store, String id, DateTime now) async {
+  if (!validEstimateReference(id)) return false;
+  final meal =
+      (await store.load()).where((m) => m.attempt?.id == id).firstOrNull;
+  final attempt = meal?.attempt;
+  return meal != null &&
+      attempt != null &&
+      attempt.id == id &&
+      meal.cloudConsent &&
+      meal.revision == attempt.revision &&
+      attempt.canSend(now);
+}
+
 Future<bool> backgroundEstimate(Tier1MealStore store, String id,
+    RecoveryCloud cloud, DateTime Function() now,
+    {void Function(String)? onReady,
+    Future<void> Function(String id, {required bool failed})? alert,
+    Future<void> Function(String id)? clearReminder}) async {
+  final done = await _backgroundEstimate(store, id, cloud, now,
+      onReady: onReady, alert: alert);
+  if (done) {
+    try {
+      await clearReminder?.call(id);
+    } catch (_) {
+      // A reminder failure must never affect recovery.
+    }
+  }
+  return done;
+}
+
+Future<bool> _backgroundEstimate(Tier1MealStore store, String id,
     RecoveryCloud cloud, DateTime Function() now,
     {void Function(String)? onReady,
     Future<void> Function(String id, {required bool failed})? alert}) async {
@@ -305,18 +389,20 @@ Future<bool> backgroundEstimate(Tier1MealStore store, String id,
 
 MealAnalysisOperation recoverEstimate(Tier1MealStore store, Tier1Meal meal,
     RecoveryCloud cloud, DateTime Function() now,
-    {bool statusOnly = false}) {
+    {bool statusOnly = false,
+    Future<void> Function(String attemptId)? clearReminder}) {
   final claim = MealAnalysisOperations.claim(store, meal.id);
   if (claim.isOwner) {
     unawaited(_recover(store, meal, cloud, now, claim.operation,
-        statusOnly: statusOnly));
+        statusOnly: statusOnly, clearReminder: clearReminder));
   }
   return claim.operation;
 }
 
 Future<void> _recover(Tier1MealStore store, Tier1Meal meal, RecoveryCloud cloud,
     DateTime Function() now, MealAnalysisOperation operation,
-    {required bool statusOnly}) async {
+    {required bool statusOnly,
+    Future<void> Function(String attemptId)? clearReminder}) async {
   var outcome = const MealAnalysisOutcome(MealAnalysisOutcomeKind.failed,
       message: EstimateWaiting.message);
   var revision = meal.revision;
@@ -325,7 +411,7 @@ Future<void> _recover(Tier1MealStore store, Tier1Meal meal, RecoveryCloud cloud,
     AnalysisFailure? failure;
     try {
       final result = await resolveEstimate(store, meal, cloud, now,
-          statusOnly: statusOnly);
+          statusOnly: statusOnly, clearReminder: clearReminder);
       next = meal.withAnalysis(result, at: now());
     } on AnalysisFailure catch (error) {
       failure = error;
