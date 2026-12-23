@@ -63,8 +63,9 @@ void _estimateDispatcher() {
     Future<bool> check() =>
         backgroundEstimate(store, id, _photoCloud(), DateTime.now,
             onReady: signalEstimateReady,
-            alert: (attemptId, {required failed}) =>
-                displayEstimateAlertForAttempt(attemptId, failed: failed),
+            alert: (attemptId, {required failed, name, kcal}) =>
+                displayEstimateAlertForAttempt(attemptId,
+                    failed: failed, name: name, kcal: kcal),
             clearReminder: _alerts.clearReminder);
     if (task == estimateTask) return check();
     return runQueuedEstimateRound(

@@ -234,7 +234,7 @@ void main() {
     final alerts = <(String, bool)>[];
     final done = await backgroundEstimate(
         store, attempt.id, cloud, () => now.add(const Duration(minutes: 10)),
-        alert: (id, {required failed}) async => alerts.add((id, failed)));
+        alert: (id, {required failed, name, kcal}) async => alerts.add((id, failed)));
     expect(done, isTrue);
     expect(cloud.calls, ['status']);
     expect(cloud.signIns, 0);
@@ -249,7 +249,7 @@ void main() {
     cloud.state = 'failed';
     expect(
         await backgroundEstimate(store, attempt.id, cloud, () => time,
-            alert: (id, {required failed}) async => alerts.add((id, failed))),
+            alert: (id, {required failed, name, kcal}) async => alerts.add((id, failed))),
         isTrue);
     expect(alerts, [(attempt.id, true)]);
     expect(cloud.calls, ['status']);
@@ -258,7 +258,7 @@ void main() {
     cloud.state = 'processing';
     expect(
         await backgroundEstimate(store, attempt.id, cloud, () => time,
-            alert: (id, {required failed}) async => alerts.add((id, failed))),
+            alert: (id, {required failed, name, kcal}) async => alerts.add((id, failed))),
         isFalse);
     expect(alerts, [(attempt.id, true)]);
 
@@ -266,7 +266,7 @@ void main() {
     cloud.requestError = const SocketException('offline');
     expect(
         await backgroundEstimate(store, attempt.id, cloud, () => time,
-            alert: (id, {required failed}) async => alerts.add((id, failed))),
+            alert: (id, {required failed, name, kcal}) async => alerts.add((id, failed))),
         isFalse);
     expect(cloud.calls, ['status']);
     expect(alerts, [(attempt.id, true)]);
@@ -278,14 +278,14 @@ void main() {
       cloud.state = state;
       expect(
           await backgroundEstimate(store, attempt.id, cloud, () => now,
-              alert: (id, {required failed}) async => alerts.add((id, failed))),
+              alert: (id, {required failed, name, kcal}) async => alerts.add((id, failed))),
           isTrue);
       expect(alerts, state == 'failed' ? [(attempt.id, true)] : isEmpty);
     }
     cloud.state = 'failed';
     expect(
         await backgroundEstimate(store, attempt.id, cloud, () => now,
-            alert: (_, {required failed}) => throw StateError('no display')),
+            alert: (_, {required failed, name, kcal}) => throw StateError('no display')),
         isTrue);
   });
 
@@ -296,7 +296,7 @@ void main() {
     cloud.state = 'ready';
     expect(
         await backgroundEstimate(store, attempt.id, cloud, () => time,
-            alert: (id, {required failed}) async => alerts.add((id, failed))),
+            alert: (id, {required failed, name, kcal}) async => alerts.add((id, failed))),
         isTrue);
     expect(alerts, [(attempt.id, false)]);
     expect(cloud.calls, ['status']);
@@ -305,15 +305,49 @@ void main() {
     expect(
         await backgroundEstimate(
             store, attempt.id, cloud, () => now.add(const Duration(hours: 24)),
-            alert: (id, {required failed}) async => alerts.add((id, failed))),
+            alert: (id, {required failed, name, kcal}) async => alerts.add((id, failed))),
         isTrue);
     expect(
         await backgroundEstimate(store, attempt.id, cloud,
             () => now.subtract(const Duration(seconds: 1)),
-            alert: (id, {required failed}) async => alerts.add((id, failed))),
+            alert: (id, {required failed, name, kcal}) async => alerts.add((id, failed))),
         isTrue);
     expect(cloud.calls, isEmpty);
     expect(alerts, [(attempt.id, false)]);
+  });
+
+  test('ready background alerts pass the estimate name and kcal',
+      () async {
+    final alerts = <(String, bool, String?, double?)>[];
+    final time = now.add(const Duration(minutes: 10));
+    cloud.state = 'ready';
+    expect(
+        await backgroundEstimate(store, attempt.id, cloud, () => time,
+            alert: (id,
+                    {required bool failed,
+                    String? name,
+                    double? kcal}) async =>
+                alerts.add((id, failed, name, kcal))),
+        isTrue);
+    expect(alerts, [
+      (attempt.id, false, 'Portion meal', 427.50000000000006)
+    ]);
+    expect(cloud.calls, ['status']);
+  });
+
+  test('failed background alerts pass no estimate details', () async {
+    final alerts = <(String, bool, String?, double?)>[];
+    final time = now.add(const Duration(minutes: 10));
+    cloud.state = 'failed';
+    expect(
+        await backgroundEstimate(store, attempt.id, cloud, () => time,
+            alert: (id,
+                    {required bool failed,
+                    String? name,
+                    double? kcal}) async =>
+                alerts.add((id, failed, name, kcal))),
+        isTrue);
+    expect(alerts, [(attempt.id, true, null, null)]);
   });
 
   test('edited and deleted meals stay silent', () async {
@@ -323,12 +357,12 @@ void main() {
     await store.save(edited);
     expect(
         await backgroundEstimate(store, attempt.id, cloud, () => time,
-            alert: (id, {required failed}) async => alerts.add((id, failed))),
+            alert: (id, {required failed, name, kcal}) async => alerts.add((id, failed))),
         isTrue);
     await store.delete(edited.id);
     expect(
         await backgroundEstimate(store, attempt.id, cloud, () => time,
-            alert: (id, {required failed}) async => alerts.add((id, failed))),
+            alert: (id, {required failed, name, kcal}) async => alerts.add((id, failed))),
         isTrue);
     expect(alerts, isEmpty);
     expect(cloud.calls, isEmpty);

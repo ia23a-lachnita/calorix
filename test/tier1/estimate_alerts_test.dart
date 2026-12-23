@@ -283,6 +283,158 @@ void main() {
     expect(await displayEstimateAlert(message, store, device), isFalse);
     expect(device.shown, 1);
   });
+  test('ready alert prefers the saved meal name and rounded kcal', () async {
+    final base = pending.withAnalysis(portionAnalysis()).withRevision(2);
+    final record = base.toJson();
+    final saved = Tier1Meal.fromJson({
+      ...record,
+      'name': 'Chicken rice bowl',
+      'served': {
+        ...(record['served'] as Map<String, dynamic>),
+        'kcal': 620.0,
+      },
+    });
+    expect(saved.completedAttemptId, attempt.id);
+    final device = _Display();
+    expect(
+        await displayEstimateAlert({
+          'kind': 'tier1_ready',
+          'attemptId': attempt.id,
+          'name': 'Message name',
+          'kcal': '999',
+        }, _Saved(saved), device),
+        isTrue);
+    expect(device.title, 'Estimate ready');
+    expect(device.body, 'Chicken rice bowl · 620 kcal');
+    expect(device.id, attempt.id);
+  });
+
+  test('ready alert rounds the saved meal served kcal', () async {
+    final saved = pending.withAnalysis(portionAnalysis()).withRevision(2);
+    final device = _Display();
+    expect(
+        await displayEstimateAlert({
+          'kind': 'tier1_ready',
+          'attemptId': attempt.id,
+          'name': 'Message name',
+          'kcal': '620',
+        }, _Saved(saved), device),
+        isTrue);
+    expect(device.body, 'Portion meal · 428 kcal');
+  });
+
+  test('ready alert uses a valid message name and kcal without a saved estimate',
+      () async {
+    final device = _Display();
+    expect(
+        await displayEstimateAlert({
+          'kind': 'tier1_ready',
+          'attemptId': attempt.id,
+          'name': '  Chicken rice bowl  ',
+          'kcal': '620',
+        }, _Saved(pending), device),
+        isTrue);
+    expect(device.title, 'Estimate ready');
+    expect(device.body, 'Chicken rice bowl · 620 kcal');
+    expect(device.id, attempt.id);
+  });
+
+  test('ready alert shows only a valid name when kcal is missing or invalid',
+      () async {
+    for (final kcal in [null, '', '12.5', '-3', '123456']) {
+      final device = _Display();
+      expect(
+          await displayEstimateAlert({
+            'kind': 'tier1_ready',
+            'attemptId': attempt.id,
+            'name': 'Chicken rice bowl',
+            if (kcal != null) 'kcal': kcal,
+          }, _Saved(pending), device),
+          isTrue);
+      expect(device.title, 'Estimate ready');
+      expect(device.body, 'Chicken rice bowl');
+    }
+  });
+
+  test('ready alert rejects missing or control-character names',
+      () async {
+    for (final name in [
+      null,
+      '',
+      '   ',
+      'Chicken\nrice bowl',
+      'Chicken\u0000rice bowl',
+      42,
+    ]) {
+      final device = _Display();
+      expect(
+          await displayEstimateAlert({
+            'kind': 'tier1_ready',
+            'attemptId': attempt.id,
+            if (name != null) 'name': name,
+            'kcal': '620',
+          }, _Saved(pending), device),
+          isTrue);
+      expect(device.title, 'Estimate ready');
+      expect(device.body, 'Open Ravlo to review your meal.');
+    }
+  });
+
+  test('ready alert rounds the exact kcal from the background job', () async {
+    for (final (kcal, body) in [
+      (427.50000000000006, 'Portion meal · 428 kcal'),
+      (0.0, 'Portion meal · 0 kcal'),
+      (-3.0, 'Portion meal'),
+      (double.nan, 'Portion meal'),
+    ]) {
+      final device = _Display();
+      expect(
+          await displayEstimateAlert({
+            'kind': 'tier1_ready',
+            'attemptId': attempt.id,
+            'name': 'Portion meal',
+            'kcal': kcal,
+          }, _Saved(pending), device),
+          isTrue);
+      expect(device.body, body);
+    }
+  });
+
+  test('ready alert shortens a long name without splitting a character', () {
+    expect(estimateReadyBody(name: 'a' * 200, kcal: '620'),
+        '${'a' * 80} · 620 kcal');
+    expect(estimateReadyBody(name: '${'a' * 79}🍚b', kcal: '620'),
+        '${'a' * 79}🍚 · 620 kcal');
+  });
+
+  test('ready alert keeps an 80-character name', () async {
+    final name = 'a' * 80;
+    final device = _Display();
+    expect(
+        await displayEstimateAlert({
+          'kind': 'tier1_ready',
+          'attemptId': attempt.id,
+          'name': name,
+          'kcal': '620',
+        }, _Saved(pending), device),
+        isTrue);
+    expect(device.body, '$name · 620 kcal');
+  });
+
+  test('failed alert ignores ready details and keeps its text', () async {
+    final device = _Display();
+    expect(
+        await displayEstimateAlert({
+          'kind': 'tier1_failed',
+          'attemptId': attempt.id,
+          'name': 'Chicken rice bowl',
+          'kcal': '620',
+        }, _Saved(pending), device),
+        isTrue);
+    expect(device.title, 'Estimate not finished');
+    expect(device.body, 'Open Ravlo to try again or enter the meal yourself.');
+  });
+
   test('completed attempt IDs stay out of portable records', () async {
     final root = await Directory.systemTemp.createTemp();
     addTearDown(() => root.delete(recursive: true));

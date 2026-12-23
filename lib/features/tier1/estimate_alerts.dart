@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -18,6 +19,8 @@ const _notFinishedTitle = 'Estimate not finished';
 const _notFinishedBody = 'Open Ravlo to try again or enter the meal yourself.';
 const _readyTitle = 'Estimate ready';
 const _readyBody = 'Open Ravlo to review your meal.';
+const _maxAlertNameLength = 80;
+final _alertKcalDigits = RegExp(r'^\d{1,5}$');
 const estimateReminderDelay = Duration(minutes: 10, seconds: 30);
 const _settings = InitializationSettings(
   android: AndroidInitializationSettings('ic_estimate'),
@@ -58,6 +61,37 @@ String? estimateAlertKind(Map<String, dynamic> data) {
   return kind == 'tier1_ready' || kind == 'tier1_failed'
       ? kind as String
       : null;
+}
+
+bool _hasControlCharacters(String value) {
+  for (final code in value.codeUnits) {
+    if (code < 0x20 || (code >= 0x7f && code <= 0x9f)) return true;
+  }
+  return false;
+}
+
+String? _validAlertName(Object? value) {
+  if (value is! String) return null;
+  final name = value.trim();
+  if (name.isEmpty || _hasControlCharacters(name)) return null;
+  return name.characters.take(_maxAlertNameLength).toString().trimRight();
+}
+
+/// Text from a message, or the exact number from a saved or recovered estimate.
+String? _validAlertKcal(Object? value) {
+  final text = value is num && value.isFinite && value >= 0
+      ? value.round().toString()
+      : value;
+  return text is String && _alertKcalDigits.hasMatch(text) ? text : null;
+}
+
+/// Body for a ready alert. A valid name with a valid whole kcal becomes
+/// "name · kcal kcal". Shared by the push handler and the background job.
+String estimateReadyBody({Object? name, Object? kcal}) {
+  final validName = _validAlertName(name);
+  if (validName == null) return _readyBody;
+  final validKcal = _validAlertKcal(kcal);
+  return validKcal == null ? validName : '$validName · $validKcal kcal';
 }
 
 Tier1Meal? alertMeal(List<Tier1Meal> meals, String id) {
@@ -111,9 +145,14 @@ Future<bool> displayEstimateAlert(Map<String, dynamic> data,
       return false;
     }
     if (!await device.read() || !await device.allowed()) return false;
+    final saved = meal.completedAttemptId == id ? meal : null;
     await device.show(
         kind == 'tier1_failed' ? _notFinishedTitle : _readyTitle,
-        kind == 'tier1_failed' ? _notFinishedBody : _readyBody,
+        kind == 'tier1_failed'
+            ? _notFinishedBody
+            : estimateReadyBody(
+                name: saved?.name ?? data['name'],
+                kcal: saved == null ? data['kcal'] : saved.served?.kcal),
         id);
     return true;
   } catch (_) {
@@ -333,19 +372,23 @@ Future<void> _estimateAlert(RemoteMessage message) async {
     final kind = estimateAlertKind(message.data);
     if (kind == null) return;
     await displayEstimateAlertForAttempt(message.data['attemptId'] as String?,
-        failed: kind == 'tier1_failed');
+        failed: kind == 'tier1_failed',
+        name: message.data['name'],
+        kcal: message.data['kcal']);
   } catch (_) {
     // Unavailable private storage or permission. No sensitive diagnostics.
   }
 }
 
 Future<void> displayEstimateAlertForAttempt(String? id,
-    {required bool failed}) async {
+    {required bool failed, Object? name, Object? kcal}) async {
   if (id == null || !Platform.isAndroid) return;
   final documents = await getApplicationDocumentsDirectory();
   final store = Tier1MealStore(Directory('${documents.path}/tier1'));
   await displayEstimateAlert({
     'kind': failed ? 'tier1_failed' : 'tier1_ready',
     'attemptId': id,
+    if (name != null) 'name': name,
+    if (kcal != null) 'kcal': kcal,
   }, store, _AndroidAlerts(() async {}));
 }

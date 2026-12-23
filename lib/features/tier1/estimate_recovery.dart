@@ -327,7 +327,9 @@ Future<bool> estimateStillSendable(
 Future<bool> backgroundEstimate(Tier1MealStore store, String id,
     RecoveryCloud cloud, DateTime Function() now,
     {void Function(String)? onReady,
-    Future<void> Function(String id, {required bool failed})? alert,
+    Future<void> Function(String id,
+            {required bool failed, String? name, double? kcal})?
+        alert,
     Future<void> Function(String id)? clearReminder}) async {
   final done = await _backgroundEstimate(store, id, cloud, now,
       onReady: onReady, alert: alert);
@@ -344,7 +346,9 @@ Future<bool> backgroundEstimate(Tier1MealStore store, String id,
 Future<bool> _backgroundEstimate(Tier1MealStore store, String id,
     RecoveryCloud cloud, DateTime Function() now,
     {void Function(String)? onReady,
-    Future<void> Function(String id, {required bool failed})? alert}) async {
+    Future<void> Function(String id,
+            {required bool failed, String? name, double? kcal})?
+        alert}) async {
   final meal =
       (await store.load()).where((m) => m.attempt?.id == id).firstOrNull;
   if (meal == null) return true;
@@ -357,23 +361,30 @@ Future<bool> _backgroundEstimate(Tier1MealStore store, String id,
           !await File(meal.photoPath!).exists())) {
     return true;
   }
-  Future<void> sendAlert(bool failed) async {
+  Future<void> sendAlert(bool failed, {String? name, double? kcal}) async {
     try {
-      await alert?.call(id, failed: failed);
+      await alert?.call(id, failed: failed, name: name, kcal: kcal);
     } catch (_) {
       // Notification delivery does not affect recovery.
     }
   }
 
   try {
-    await resolveEstimate(store, meal, cloud, now,
+    final estimate = await resolveEstimate(store, meal, cloud, now,
         background: true, statusOnly: !canSend);
     try {
       onReady?.call(id);
     } catch (_) {
       // The result is already saved on the server. Never retry a UI hint.
     }
-    if (!canSend) await sendAlert(false);
+    if (!canSend) {
+      final mealName = estimate['mealName'];
+      final totals = estimate['totals'];
+      final kcal = totals is Map ? totals['kcal'] : null;
+      await sendAlert(false,
+          name: mealName is String ? mealName : null,
+          kcal: kcal is num ? kcal.toDouble() : null);
+    }
     return true;
   } on EstimateWaiting {
     return canSend;

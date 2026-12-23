@@ -18,6 +18,14 @@ const request = () => {
     status:{auth,data:{attemptId,action:'status'}},
   };
 };
+const estimateWith = (mealName: unknown, kcal: unknown) => {
+  const estimate = estimateA0(['usda:171413']);
+  return {
+    ...estimate,
+    mealName,
+    totals: {...estimate.totals, kcal},
+  } as unknown as ReturnType<typeof estimateA0>;
+};
 
 it('requires sign-in, a random attempt ID, consent and a JPEG before claiming work', async () => {
   const infer = vi.fn();
@@ -105,7 +113,10 @@ it('alerts only once after commit and never stores the device token', async () =
   expect(sent).toHaveBeenCalledTimes(1);
   expect(sent).toHaveBeenCalledWith({
     token:alertToken, android:{priority:'high',ttl:300000},
-    data:{kind:'tier1_ready',attemptId:submit.data.attemptId},
+    data:{
+      kind:'tier1_ready',attemptId:submit.data.attemptId,
+      name:'Serving-prior baseline',kcal:'88',
+    },
   });
   const docs = await db.collection('tier1Recovery').get();
   expect(JSON.stringify(docs.docs.map(doc=>doc.data()))).not.toContain(alertToken);
@@ -133,4 +144,87 @@ it('ignores invalid tokens, alerts failed estimates once, and delivery errors ne
   send.mockClear();
   expect(await handle(submitWith(randomUUID()))).toMatchObject({state:'ready'});
   expect(send).toHaveBeenCalledTimes(1);
+});
+
+it('ready alerts include a sanitized name and rounded whole kcal', async () => {
+  const cases = [
+    {mealName:'  Chicken   rice\nbowl  ', kcal:620.4, name:'Chicken rice bowl', digits:'620'},
+    {mealName:'a'.repeat(200), kcal:12.6, name:'a'.repeat(80), digits:'13'},
+    {mealName:'a'.repeat(79)+'🍚b', kcal:0, name:'a'.repeat(79), digits:'0'},
+    {mealName:'a'.repeat(78)+'🍚b', kcal:10000, name:'a'.repeat(78)+'🍚', digits:'10000'},
+  ];
+  for (const item of cases) {
+    const send = vi.fn(async () => {});
+    const handle = createRecoveryHandler(
+      db, async () => estimateWith(item.mealName, item.kcal), Date.now, send);
+    const {submit} = request();
+    const message = {...submit, data:{...submit.data, alertToken:'device:' + randomUUID()}};
+    expect(await handle(message)).toMatchObject({state:'ready'});
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith({
+      token:message.data.alertToken,
+      android:{priority:'high',ttl:300000},
+      data:{
+        kind:'tier1_ready', attemptId:message.data.attemptId,
+        name:item.name, kcal:item.digits,
+      },
+    });
+  }
+});
+
+it('ready alerts omit missing or invalid name and kcal fields', async () => {
+  const cases: Array<{mealName:unknown; kcal:unknown; extra:Record<string,string>}> = [
+    {mealName:'   ', kcal:Number.NaN, extra:{}},
+    {mealName:'Chicken rice bowl', kcal:-3, extra:{name:'Chicken rice bowl'}},
+    {mealName:null, kcal:Number.POSITIVE_INFINITY, extra:{}},
+    {mealName:'Chicken rice bowl', kcal:undefined, extra:{name:'Chicken rice bowl'}},
+  ];
+  for (const item of cases) {
+    const send = vi.fn(async () => {});
+    const handle = createRecoveryHandler(
+      db, async () => estimateWith(item.mealName, item.kcal), Date.now, send);
+    const {submit} = request();
+    const message = {...submit, data:{...submit.data, alertToken:'device:' + randomUUID()}};
+    expect(await handle(message)).toMatchObject({state:'ready'});
+    expect(send).toHaveBeenCalledWith({
+      token:message.data.alertToken,
+      android:{priority:'high',ttl:300000},
+      data:{kind:'tier1_ready', attemptId:message.data.attemptId, ...item.extra},
+    });
+  }
+});
+
+it('alert formatting never throws or changes the stored or returned estimate', async () => {
+  const estimate = estimateWith('  Chicken   rice\nbowl  ', 620.4);
+  const send = vi.fn(async () => {});
+  const handle = createRecoveryHandler(db, async () => estimate, Date.now, send);
+  const {submit,status} = request();
+  const message = {...submit, data:{...submit.data, alertToken:'device:' + randomUUID()}};
+  expect(await handle(message)).toEqual({state:'ready', estimate});
+  expect(await handle(status)).toEqual({state:'ready', estimate});
+  expect(send).toHaveBeenCalledWith({
+    token:message.data.alertToken,
+    android:{priority:'high',ttl:300000},
+    data:{
+      kind:'tier1_ready', attemptId:message.data.attemptId,
+      name:'Chicken rice bowl', kcal:'620',
+    },
+  });
+  const malformed = {
+    ...estimateA0(['usda:171413']), mealName:42, totals:null,
+  } as unknown as ReturnType<typeof estimateA0>;
+  const malformedSend = vi.fn(async () => {});
+  const malformedHandle = createRecoveryHandler(
+    db, async () => malformed, Date.now, malformedSend);
+  const {submit:malformedSubmit} = request();
+  const malformedMessage = {
+    ...malformedSubmit,
+    data:{...malformedSubmit.data, alertToken:'device:' + randomUUID()},
+  };
+  expect(await malformedHandle(malformedMessage)).toEqual({state:'ready', estimate:malformed});
+  expect(malformedSend).toHaveBeenCalledWith({
+    token:malformedMessage.data.alertToken,
+    android:{priority:'high',ttl:300000},
+    data:{kind:'tier1_ready', attemptId:malformedMessage.data.attemptId},
+  });
 });

@@ -12,9 +12,61 @@ const allowRequest = createCorrectionLimiter({maxRequests: 90});
 
 const allowAlert = createCorrectionLimiter();
 type SendAlert = (message: TokenMessage) => Promise<unknown>;
+const maxAlertName = 80;
+const whitespace = /\s/;
+
+function alertName(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const parts: string[] = [];
+  for (const char of value) {
+    const code = char.codePointAt(0) ?? 0;
+    const control = code < 0x20 || (code >= 0x7f && code <= 0x9f);
+    if (control || whitespace.test(char)) {
+      if (parts.length && parts[parts.length - 1] !== ' ') parts.push(' ');
+      continue;
+    }
+    parts.push(char);
+  }
+  const name = parts.join('').trim();
+  if (!name) return undefined;
+  if (name.length <= maxAlertName) return name;
+  let end = maxAlertName;
+  const last = name.charCodeAt(end - 1);
+  if (last >= 0xd800 && last <= 0xdbff) end--;
+  return name.slice(0, end).trimEnd();
+}
+
+function alertKcal(value: unknown): string | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    return undefined;
+  }
+  return String(Math.round(value));
+}
+
+/** Optional ready-alert details. Never throws into the recovery path. */
+function readyAlertData(estimate: unknown): Record<string, string> {
+  try {
+    if (!estimate || typeof estimate !== 'object') return {};
+    const {mealName, totals} = estimate as {
+      mealName?: unknown;
+      totals?: unknown;
+    };
+    const data: Record<string, string> = {};
+    const name = alertName(mealName);
+    if (name) data.name = name;
+    const kcal = totals && typeof totals === 'object'
+      ? (totals as {kcal?: unknown}).kcal : undefined;
+    const rounded = alertKcal(kcal);
+    if (rounded) data.kcal = rounded;
+    return data;
+  } catch {
+    return {};
+  }
+}
 
 async function notify(token: unknown, attemptId: string,
-  kind: 'tier1_ready' | 'tier1_failed', send: SendAlert) {
+  kind: 'tier1_ready' | 'tier1_failed', send: SendAlert,
+  details: Record<string, string> = {}) {
   if (typeof token !== 'string' || !/^[A-Za-z0-9_:-]{32,4096}$/.test(token)) return;
   if (!allowAlert(createHash('sha256').update(token).digest('hex'))) return;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -23,7 +75,7 @@ async function notify(token: unknown, attemptId: string,
       send({
         token,
         android: {priority: 'high', ttl: 300000},
-        data: {kind, attemptId},
+        data: {kind, attemptId, ...details},
       }),
       new Promise<void>(resolve => {timer = setTimeout(resolve, 2000);}),
     ]);
@@ -93,7 +145,8 @@ export function createRecoveryHandler(
     }
     // Keep only the validated result, never the request, photo or provider error.
     await ref.update({state: 'ready', result: JSON.stringify(estimate)});
-    await notify(data.alertToken, id, 'tier1_ready', send);
+    await notify(data.alertToken, id, 'tier1_ready', send,
+      readyAlertData(estimate));
     return {state: 'ready', estimate};
   };
 }
