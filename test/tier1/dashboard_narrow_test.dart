@@ -1,4 +1,5 @@
 import 'package:calorix/features/tier1/dashboard_history.dart';
+import 'package:calorix/features/tier1/dashboard_goals.dart';
 import 'package:calorix/features/tier1/dashboard_today.dart';
 import 'package:calorix/features/tier1/local_meal.dart';
 import 'package:calorix/features/tier1/targets.dart';
@@ -127,6 +128,50 @@ void main() {
         onOpenMeal: (_) {})));
     await tester.tap(find.byTooltip('Previous period'));
     await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('History and Goals fit 360 px at text scale 2.0', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final meals = [
+      Tier1Meal(
+          id: 'meal',
+          name: 'Lunch',
+          capturedAt: DateTime(2026, 9, 30),
+          served: Tier1Nutrients(kcal: 500, proteinG: 40, carbsG: 70, fatG: 20))
+    ];
+    Widget page(Widget body) => MaterialApp(
+        home: MediaQuery(
+            data: const MediaQueryData(
+                size: Size(360, 800), textScaler: TextScaler.linear(2)),
+            child: Scaffold(body: body)));
+
+    await tester.pumpWidget(page(DashboardHistory(
+        meals: meals,
+        now: DateTime(2026, 9, 30),
+        targets: Tier1Targets.defaults,
+        onOpenMeal: (_) {})));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('history-day-row-2026-09-30')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(page(DashboardGoals(
+        targets: Tier1Targets.defaults,
+        now: DateTime(2026, 9, 30),
+        onEdit: () {})));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('MACRO TARGETS'), 200,
+        scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('tier1-goals-macros-card')), findsOneWidget);
+    final protein =
+        tester.getRect(find.byKey(const Key('tier1-goals-tile-Protein')));
+    final fat = tester.getRect(find.byKey(const Key('tier1-goals-tile-Fat')));
+    expect(fat.top, greaterThan(protein.bottom));
+    expect(fat.width, protein.width);
+    expect(fat.width, greaterThan(280));
     expect(tester.takeException(), isNull);
   });
 }

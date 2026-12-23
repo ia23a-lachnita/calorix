@@ -5,6 +5,24 @@ import 'local_meal.dart';
 import 'motion.dart';
 import 'package:intl/intl.dart';
 
+List<int> _macroCaloriePercentages(int proteinG, int carbsG, int fatG) {
+  final weights = [proteinG * 4, carbsG * 4, fatG * 9];
+  final total = weights.fold<int>(0, (sum, weight) => sum + weight);
+  if (total <= 0) return const [];
+  final raw = [for (final weight in weights) weight * 100 / total];
+  final floors = [for (final value in raw) value.floor()];
+  final remainders = [for (final value in raw) value - value.floor()];
+  final order = [0, 1, 2]..sort((a, b) {
+      final byRemainder = remainders[b].compareTo(remainders[a]);
+      return byRemainder != 0 ? byRemainder : a.compareTo(b);
+    });
+  final missing = 100 - floors.fold<int>(0, (sum, value) => sum + value);
+  for (var i = 0; i < missing; i++) {
+    floors[order[i % order.length]]++;
+  }
+  return floors;
+}
+
 /// Displays the persisted daily targets and delegates changes to the existing
 /// validated target editor. No body plan or weight history is fabricated.
 class DashboardGoals extends StatefulWidget {
@@ -80,7 +98,15 @@ class _DashboardGoalsState extends State<DashboardGoals> {
     final theme = Theme.of(context), scheme = theme.colorScheme;
     final label = theme.textTheme.labelSmall
         ?.copyWith(letterSpacing: 1.2, color: scheme.onSurfaceVariant);
-    Widget card(Widget child) => Container(
+    final macroPercentages = _macroCaloriePercentages(
+        targets.proteinG, targets.carbsG, targets.fatG);
+    final macroTargets = [
+      (name: 'Protein', value: targets.proteinG, color: AppColors.protein),
+      (name: 'Carbs', value: targets.carbsG, color: AppColors.carbs),
+      (name: 'Fat', value: targets.fatG, color: AppColors.fat),
+    ];
+    Widget card(Widget child, {Key? key}) => Container(
+        key: key,
         margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
@@ -104,12 +130,13 @@ class _DashboardGoalsState extends State<DashboardGoals> {
           ]))
         : card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('LOGGED IN THIS PERIOD', style: label),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             MotionLabel(
                 key: const Key('tier1-goals-period-kcal'),
                 valueKey: '${period.key}-$kcal',
                 text: '$kcal kcal',
-                semanticLabel: '$kcal kcal logged in this period',
+                semanticLabel:
+                    '$kcal kcal logged in this period',
                 style: theme.textTheme.headlineSmall),
             Text(
                 '${included.length} ${included.length == 1 ? 'meal' : 'meals'} · Current daily target: ${targets.kcal} kcal',
@@ -178,86 +205,139 @@ class _DashboardGoalsState extends State<DashboardGoals> {
             curve: Motion.curve,
             alignment: Alignment.topCenter,
             child: periodSummary),
-      card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('DAILY CALORIE TARGET', style: label),
-        const SizedBox(height: 6),
-        Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              MotionLabel(
-                  key: const Key('tier1-goals-kcal-target'),
-                  valueKey: targets.kcal,
-                  text: '${targets.kcal}',
-                  semanticLabel: '${targets.kcal} kilocalorie daily target',
-                  style: theme.textTheme.headlineMedium),
-              const SizedBox(width: 5),
-              const Text('kcal')
-            ]),
-        const SizedBox(height: 8),
-        TextButton.icon(
-            onPressed: widget.onEdit,
-            icon: const Icon(Icons.tune, size: 16),
-            label: const Text('Adjust calories')),
-        Text('Your daily target', style: theme.textTheme.bodySmall)
-      ])),
-      card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('MACRO TARGETS', style: label),
-        const SizedBox(height: 12),
-        Semantics(
-            label: 'Target macro calorie composition',
-            child: ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: SizedBox(
-                    height: 10,
-                    child: Row(children: [
-                      for (final (weight, color) in [
-                        (targets.proteinG * 4, AppColors.protein),
-                        (targets.carbsG * 4, AppColors.carbs),
-                        (targets.fatG * 9, AppColors.fat)
-                      ])
-                        Expanded(flex: weight, child: ColoredBox(color: color)),
-                    ])))),
-        const SizedBox(height: 14),
-        Row(children: [
-          for (final (name, value, color) in [
-            ('Protein', targets.proteinG, AppColors.protein),
-            ('Carbs', targets.carbsG, AppColors.carbs),
-            ('Fat', targets.fatG, AppColors.fat)
-          ])
-            Expanded(
-                child: Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                            color: scheme.surface,
-                            borderRadius: BorderRadius.circular(12)),
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(children: [
-                                Container(
-                                    width: 6,
-                                    height: 6,
-                                    decoration: BoxDecoration(
-                                        shape: BoxShape.circle, color: color)),
-                                const SizedBox(width: 5),
-                                Flexible(
-                                    child: Text(name,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: label))
-                              ]),
-                              const SizedBox(height: 5),
-                              MotionLabel(
-                                  key: Key('tier1-goals-target-$name'),
-                                  valueKey: value,
-                                  text: '$value g',
-                                  semanticLabel: '$name target: $value grams',
-                                  style: theme.textTheme.titleMedium)
-                            ]))))
-        ])
-      ])),
+      card(
+          key: const Key('tier1-goals-calorie-card'),
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('DAILY CALORIE TARGET', style: label),
+            const SizedBox(height: 8),
+            Wrap(
+                spacing: 5,
+                crossAxisAlignment: WrapCrossAlignment.end,
+                children: [
+                  MotionLabel(
+                      key: const Key('tier1-goals-kcal-target'),
+                      valueKey: targets.kcal,
+                      text: '${targets.kcal}',
+                      semanticLabel:
+                          '${targets.kcal} kilocalorie daily target',
+                      style: theme.textTheme.headlineMedium),
+                  const Text('kcal')
+                ]),
+            const SizedBox(height: 8),
+            TextButton.icon(
+                key: const Key('tier1-goals-adjust-calories'),
+                onPressed: widget.onEdit,
+                style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(0, 44),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    alignment: Alignment.centerLeft),
+                icon: const Icon(Icons.tune, size: 16),
+                label: const Text('Adjust calories'))
+          ])),
+      card(
+          key: const Key('tier1-goals-macros-card'),
+          Column(
+              key: const Key('tier1-goals-macros-content'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  Expanded(flex: 3, child: Text('MACRO TARGETS', style: label)),
+                  if (macroPercentages.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    Expanded(
+                        flex: 2,
+                        child: Align(
+                            alignment: Alignment.centerRight,
+                            child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerRight,
+                                child: Text(
+                                    macroPercentages
+                                        .map((value) => '$value%')
+                                        .join(' / '),
+                                    semanticsLabel:
+                                        '${macroPercentages[0]}% protein, ${macroPercentages[1]}% carbs, ${macroPercentages[2]}% fat',
+                                    key: const Key(
+                                        'tier1-goals-macro-percentages'),
+                                    style:
+                                        label?.copyWith(letterSpacing: .3)))))
+                  ]
+                ]),
+                if (macroPercentages.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Semantics(
+                      key: const Key('tier1-goals-macro-split'),
+                      label: 'Target macro calorie composition',
+                      child: ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: SizedBox(
+                              height: 6,
+                              child: Row(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    for (final (weight, color) in [
+                                      (targets.proteinG * 4, AppColors.protein),
+                                      (targets.carbsG * 4, AppColors.carbs),
+                                      (targets.fatG * 9, AppColors.fat)
+                                    ])
+                                      if (weight > 0)
+                                        Expanded(
+                                            flex: weight,
+                                            child: ColoredBox(color: color))
+                                  ]))))
+                ],
+                const SizedBox(height: 12),
+                LayoutBuilder(builder: (context, constraints) {
+                  final stackTiles =
+                      MediaQuery.textScalerOf(context).scale(1) >= 1.6;
+                  return Wrap(spacing: 8, runSpacing: 8, children: [
+                    for (var i = 0; i < macroTargets.length; i++)
+                      SizedBox(
+                        width: stackTiles
+                            ? constraints.maxWidth
+                            : (constraints.maxWidth - 16) / 3,
+                        child: Container(
+                            key:
+                                Key('tier1-goals-tile-${macroTargets[i].name}'),
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                                color: scheme.surface,
+                                borderRadius: BorderRadius.circular(12)),
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(children: [
+                                    Container(
+                                        width: 6,
+                                        height: 6,
+                                        decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: macroTargets[i].color)),
+                                    const SizedBox(width: 4),
+                                    Flexible(
+                                        child: Text(macroTargets[i].name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: label))
+                                  ]),
+                                  const SizedBox(height: 4),
+                                  FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment: Alignment.centerLeft,
+                                      child: MotionLabel(
+                                          key: Key(
+                                              'tier1-goals-target-${macroTargets[i].name}'),
+                                          valueKey: macroTargets[i].value,
+                                          text: '${macroTargets[i].value} g',
+                                          semanticLabel:
+                                              '${macroTargets[i].name} target: ${macroTargets[i].value} grams',
+                                          style: theme.textTheme.titleMedium))
+                                ])))
+                  ]);
+                })
+              ])),
       const SizedBox(height: 24),
     ]);
   }
