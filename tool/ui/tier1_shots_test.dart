@@ -348,12 +348,30 @@ void main() {
       await tester.tap(find.text('History'));
       await tester.pumpAndSettle();
       await shot(tester, '04-history');
+      await tester.tap(find.text('M').first);
+      await tester.pumpAndSettle();
+      await shot(tester, '17-history-month');
+      await tester.tap(find.text('W').first);
+      await tester.pumpAndSettle();
       final meal = find.text('Chicken rice bowl');
       if (meal.evaluate().isNotEmpty) {
         await tapCentred(tester, meal.first);
         await tester.pumpAndSettle();
         await shot(tester, '05-meal-open');
       }
+    });
+
+    testWidgets('goals and profile ($mode)', (tester) async {
+      await boot(tester, await _storeWithMeals());
+      await tester.tap(find.text('Goals'));
+      await tester.pumpAndSettle();
+      await shot(tester, '18-goals');
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -500));
+      await tester.pumpAndSettle();
+      await shot(tester, '19-goals-more');
+      await tester.tap(find.byTooltip('Profile'));
+      await tester.pumpAndSettle();
+      await shot(tester, '20-profile');
     });
 
     testWidgets('Today fits four calorie digits on one line ($mode)',
