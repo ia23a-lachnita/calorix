@@ -1,3 +1,22 @@
+## Photos sent during a long offline period — 2026-12-23
+
+**Verified on the Samsung.** The [signed arm64 test build](https://github.com/ia23a-lachnita/calorix/actions/runs/51244646973) from `d271b89` passed the full Flutter and backend suites and matched the installed file (`c53b7eeb…`). Battery Saver and the VPN were on, Wi-Fi and mobile data were off from Send, and Ravlo was in the background with repeated ordinary process kills.
+
+- **Two minutes offline.** Sent at 05:35:32 CET, reconnected at 05:37:38. "Estimate ready" arrived at 05:38:03 and the reminder alarm was cancelled at the same moment. The server logged one status check and two identical photo requests 2.5 seconds apart. The second got a 184-byte "processing" answer while the first was still being estimated, so the photo was estimated once. The cause of the repeated request was not established; a retry in the phone's HTTP client while Wi-Fi returned is likely.
+- **Eighteen minutes offline.** Sent at 10:03:16. Retry rounds ran about every 62 seconds and stopped when the send window closed. "Estimate not finished" arrived at 10:21:38 while the phone was still offline: Battery Saver gives the inexact alarm a window of about 8 minutes after the planned 10:13:46. Tapping it opened the meal with the reason. After reconnecting, the server logged one status check and no photo.
+
+**Change.** A queued offline photo is retried in short expedited rounds for the whole ten-minute window, and a local reminder set at Send tells the owner if it was not sent. The reminder is cleared when the server has the photo, when a result is saved or fails, when the meal is edited or deleted, and when alerts are switched off. Plan: `docs/superpowers/plans/2026-12-23-long-offline-estimate.md`.
+
+The saved-meal editor in the same build has a solid bar once the photo has scrolled away, a compact Edit button and left-aligned target shares.
+
+**Known gaps.** Deleting a meal leaves an already shown "Estimate ready" alert in place. A meal name longer than two lines is cut off in the editor. A reminder does not survive a restart of the phone; the meal still settles when Ravlo opens.
+
+Both local test meals, the sample picture and the leftover alert were removed. Wi-Fi, mobile data, Battery Saver, the VPN and alerts are as before.
+
+### Editing attempts
+
+2026-12-23 · subq-savant-1.5 through the Codex tool · Three tasks. Meal editor (26 min) and long offline period (33 min) completed with accurate test reports. History and Goals stopped at the 40-minute limit without a report; the diff was usable after four corrections by the host.
+
 ## Failure alerts and Today screen — 2026-12-23
 
 **Deployed and partly verified on the Samsung.** The [signed arm64 test build](https://github.com/ia23a-lachnita/calorix/actions/runs/51135982748) from `e053986` passed the full Flutter and backend suites. Its checksum matched the file installed on the SM-G780G. `recoverTier1Meal` was deployed on 2026-12-22 as `recovertier1meal-00003-xit`; the other six functions kept their revisions and an unauthenticated call returned 401.
