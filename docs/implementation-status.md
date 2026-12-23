@@ -1,3 +1,21 @@
+## Goals, History and three editor fixes — 2026-12-23
+
+**Goals and History** (`952c7ac`, [signed build](https://github.com/ia23a-lachnita/calorix/actions/runs/51298065433), `5ea96ece…`). History shows the calorie target in its chart, a ring with the real percentage per day and protein, carbs and fat per day. Goals shows how the target calories split between the macros. Both were opened on the Samsung with no meals stored; filled states were checked in renders and widget tests only. Weight, body goal, maintenance calories and streak from the mockups are left out because the app has no such data.
+
+**Editor and alerts** (`c5923fe`, [signed build](https://github.com/ia23a-lachnita/calorix/actions/runs/51302792010), `531c38c4…`). Checked on the Samsung with the bundled bowl and the app killed after Send:
+
+- the full name "Teriyaki Chicken with White Rice and Steamed Broccoli" shows on three lines;
+- macros show whole grams (48, 78 and 9 g); edit fields and stored values keep their precision;
+- "Estimate ready" stayed in the shade while History was open and disappeared when its meal was opened from History.
+
+**Time to log a photo.** Three screen recordings from a cold start. Camera live 0.77 to 0.83 s after the app window appeared; the Send question was ready 0.60 to 0.63 s after "Saving photo…" appeared. From window to question took about 2.7 s, including a scripted wait of 1 s. Two taps are needed: the shutter and Send photo. This was scripted, not a person aiming at food, and the time to upload is not included.
+
+The test meals, pictures and alert were removed.
+
+### Editing attempt
+
+2026-12-23 · subq-savant-1.5 through the Codex tool · Three editor and alert fixes in 16 min, exit 0. The final message held no report, so the host ran every check.
+
 ## Photos sent during a long offline period — 2026-12-23
 
 **Verified on the Samsung.** The [signed arm64 test build](https://github.com/ia23a-lachnita/calorix/actions/runs/51244646973) from `d271b89` passed the full Flutter and backend suites and matched the installed file (`c53b7eeb…`). Battery Saver and the VPN were on, Wi-Fi and mobile data were off from Send, and Ravlo was in the background with repeated ordinary process kills.
