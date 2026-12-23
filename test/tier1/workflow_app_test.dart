@@ -135,11 +135,10 @@ Future<void> _reopenFromHistory(WidgetTester t, String name) async {
   await t.pumpAndSettle();
   final meal = find
       .ancestor(of: find.text(name), matching: find.byType(ListTile))
-      .hitTestable()
       .first;
   await t.ensureVisible(meal);
   await t.pumpAndSettle();
-  await t.tap(meal);
+  await t.tap(meal.hitTestable());
   await t.pump();
   await t.pump(const Duration(milliseconds: 500));
 }
