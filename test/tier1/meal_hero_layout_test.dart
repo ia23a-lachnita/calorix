@@ -148,7 +148,7 @@ void main() {
       (tester) async {
     await _openPhotoMeal(tester, _photoMeal(consumedFraction: .5));
     final percent = (22.2 / Tier1Targets.defaults.proteinG * 100).round();
-    expect(find.text('22.2 g eaten · $percent% of protein target'),
+    expect(find.text('22 g eaten · $percent% of protein target'),
         findsOneWidget);
   });
 
@@ -178,7 +178,7 @@ void main() {
     semantics.dispose();
 
     final name = tester.widget<Text>(find.text('Chicken rice bowl'));
-    expect(name.maxLines, 2);
+    expect(name.maxLines, 4);
     expect(name.overflow, TextOverflow.ellipsis);
   });
 
@@ -221,9 +221,13 @@ void main() {
   testWidgets(
       'saved meal stays usable at 360 px with 2x text and correction targets align',
       (tester) async {
-    final meal = _photoMeal(name: 'Chicken rice bowl with roasted vegetables');
+    final meal = _photoMeal(
+        name: 'Teriyaki Chicken with White Rice and Steamed Broccoli');
     await _openPhotoMeal(tester, meal,
         size: const Size(360, 800), textScale: 2);
+    final name = tester.widget<Text>(find.text(meal.name));
+    expect(name.maxLines, 4);
+    expect(name.overflow, TextOverflow.ellipsis);
     expect(tester.takeException(), isNull);
     expect(find.byTooltip('Edit totals'), findsOneWidget);
 

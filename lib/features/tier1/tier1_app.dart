@@ -56,6 +56,9 @@ String _displayNutrient(double? value) {
       .replaceFirst(RegExp(r'\.$'), '');
 }
 
+String _wholeGrams(double value) =>
+    value > 0 && value < 1 ? '<1' : value.round().toString();
+
 double? _numberFromField(TextEditingController controller, double? original) {
   final text = controller.text.trim();
   if (text == _displayNutrient(original)) return original;
@@ -1415,6 +1418,8 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
     _captureHeroActive = widget.captureFlight != null;
     _trace('editor_opened');
     _readPhotoBarcode();
+    final alertId = _meal.attempt?.id ?? _meal.completedAttemptId;
+    if (alertId != null) unawaited(widget.alerts?.clearAlert(alertId));
     if (_meal.hasPendingPreparationQuestion) _trace('preparation_available');
     final activeAnalysis =
         MealAnalysisOperations.active(widget.store, _meal.id) ??
@@ -2547,12 +2552,15 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                 ]));
     if (confirmed != true) return;
     try {
-      final attemptId = _meal.attempt?.id;
+      final attemptId = _meal.attempt?.id ?? _meal.completedAttemptId;
       _deleted = true;
       _pendingEvents.clear();
       await widget.store.delete(_meal.id);
       MealAnalysisOperations.clear(widget.store, _meal.id);
-      if (attemptId != null) await widget.alerts?.clearReminder(attemptId);
+      if (attemptId != null) {
+        await widget.alerts?.clearAlert(attemptId);
+        await widget.alerts?.clearReminder(attemptId);
+      }
       if (mounted) Navigator.pop(context);
     } catch (_) {
       _deleted = false;
@@ -2915,7 +2923,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
             child: Semantics(
                 header: true,
                 child: Text(_meal.name,
-                    maxLines: 2,
+                    maxLines: 4,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.headlineSmall
                         ?.copyWith(fontWeight: FontWeight.w600)))),
@@ -2993,10 +3001,9 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                                         key: ValueKey(
                                             'meal-summary-served-$name'),
                                         valueKey: value.toStringAsFixed(1),
-                                        text:
-                                            '${_displayNutrient(value)} g served',
+                                        text: '${_wholeGrams(value)} g served',
                                         semanticLabel:
-                                            '$name ${_displayNutrient(value)} grams served',
+                                            '$name ${_wholeGrams(value)} grams served',
                                         style: theme.textTheme.titleSmall),
                                   ],
                                 ),
@@ -3007,8 +3014,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                               Builder(builder: (context) {
                                 final percent =
                                     (value * fraction / target * 100).round();
-                                final eaten =
-                                    _displayNutrient(value * fraction);
+                                final eaten = _wholeGrams(value * fraction);
                                 final macro = name.toLowerCase();
                                 return Column(
                                     crossAxisAlignment:

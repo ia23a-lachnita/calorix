@@ -100,12 +100,46 @@ void main() {
     expect(find.text('Protein'), findsOneWidget);
     expect(find.text('Carbs'), findsOneWidget);
     expect(find.text('Fat'), findsOneWidget);
-    expect(find.text('9.28 g served'), findsOneWidget);
+    expect(find.text('9 g served'), findsOneWidget);
     expect(find.text('5% of protein target'), findsOneWidget);
-    expect(find.text('33.6 g served'), findsOneWidget);
+    expect(find.text('34 g served'), findsOneWidget);
     expect(find.text('13% of carbs target'), findsOneWidget);
-    expect(find.text('6.72 g served'), findsOneWidget);
+    expect(find.text('7 g served'), findsOneWidget);
     expect(find.text('10% of fat target'), findsOneWidget);
+    final semantics = tester.ensureSemantics();
+    await tester.pump();
+    expect(find.bySemanticsLabel('Protein 9 grams served'), findsOneWidget);
+    expect(find.bySemanticsLabel('Carbs 34 grams served'), findsOneWidget);
+    expect(find.bySemanticsLabel('Fat 7 grams served'), findsOneWidget);
+    semantics.dispose();
+  });
+  testWidgets('sub-gram summary values use <1 g without changing stored values',
+      (tester) async {
+    final data = await store();
+    await data.save(Tier1Meal(
+        id: 'subgram',
+        capturedAt: DateTime.utc(2026, 11, 8),
+        name: 'Floating meal',
+        served: Tier1Nutrients(
+            kcal: 12.4, proteinG: .6, carbsG: 1.4, fatG: .4),
+        consumedFraction: .5,
+        source: 'A1',
+        cloudConsent: true,
+        metadata: {}));
+    await open(tester, data, editTotals: false);
+    expect(find.text('<1 g served'), findsNWidgets(2));
+    expect(find.text('1 g served'), findsOneWidget);
+    expect(find.textContaining('<1 g eaten'), findsNWidgets(3));
+    final semantics = tester.ensureSemantics();
+    await tester.pump();
+    expect(find.bySemanticsLabel('Protein <1 grams served'), findsOneWidget);
+    final eatenSemantics = tester
+        .getSemantics(
+            find.byKey(const ValueKey('meal-summary-eaten-Protein')))
+        .label;
+    expect(eatenSemantics, '<1 grams eaten, 0 percent of protein target');
+    semantics.dispose();
+    expect((await data.load()).single.served!.proteinG, .6);
   });
   for (final action in ['untouched', 'rename', 'change kcal', 'clear fat']) {
     testWidgets(

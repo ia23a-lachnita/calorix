@@ -82,6 +82,7 @@ abstract interface class AlertDevice {
   Future<String?> listen(void Function(String) onTap);
   Future<void> cancel();
   Future<void> scheduleReminder(EstimateReminder reminder);
+  Future<void> clearAlert(String attemptId);
   Future<void> clearReminder(String attemptId);
 }
 
@@ -164,6 +165,15 @@ class EstimateAlerts {
       return true;
     } catch (_) {
       return false;
+    }
+  }
+
+  Future<void> clearAlert(String attemptId) async {
+    try {
+      if (!validEstimateReference(attemptId)) return;
+      await _device.clearAlert(attemptId);
+    } catch (_) {
+      // Optional alerts must never affect opening or deleting.
     }
   }
 
@@ -279,6 +289,19 @@ class _AndroidAlerts implements AlertDevice, EstimateAlertDisplayDevice {
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
       payload: reminder.payload,
     );
+  }
+
+  @override
+  Future<void> clearAlert(String attemptId) async {
+    if (!validEstimateReference(attemptId)) return;
+    final ids = {
+      estimateAlertNotificationId(attemptId),
+      estimateReminderNotificationId(attemptId),
+    };
+    // cancel() also removes a scheduled notification, so only cancel active IDs.
+    for (final item in await plugin.getActiveNotifications()) {
+      if (ids.contains(item.id)) await plugin.cancel(id: item.id!);
+    }
   }
 
   @override

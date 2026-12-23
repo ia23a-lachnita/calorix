@@ -61,7 +61,7 @@ class _ColdCloud implements RecoveryCloud {
 
 class _Device implements AlertDevice {
   bool optedIn = false, permission = false, unavailable = false;
-  bool failReminder = false;
+  bool failAlert = false, failReminder = false;
   int requests = 0, tokens = 0, cancellations = 0;
   void Function(String)? tap;
   String? launch;
@@ -101,6 +101,13 @@ class _Device implements AlertDevice {
     if (failReminder) throw StateError('reminder unavailable');
     reminders.add(reminder);
     pending.add(reminder.id);
+  }
+
+  @override
+  Future<void> clearAlert(String attemptId) async {
+    if (failAlert) throw StateError('alert unavailable');
+    shown.remove(estimateAlertNotificationId(attemptId));
+    shown.remove(estimateReminderNotificationId(attemptId));
   }
 
   @override
@@ -173,8 +180,7 @@ class _OfflineCloud implements RecoveryCloud {
       EstimateDispatch.queuedOffline;
   @override
   Future<Map<String, dynamic>> request(PhotoAttempt attempt,
-          {String? photoPath,
-          required Future<bool> Function() stillCurrent}) =>
+          {String? photoPath, required Future<bool> Function() stillCurrent}) =>
       throw StateError('unexpected request');
   @override
   Future<Map<String, dynamic>> analyze(String path, {required bool consent}) =>
@@ -191,8 +197,7 @@ class _StatusCloud implements RecoveryCloud {
       EstimateDispatch.sendNow;
   @override
   Future<Map<String, dynamic>> request(PhotoAttempt attempt,
-      {String? photoPath,
-      required Future<bool> Function() stillCurrent}) {
+      {String? photoPath, required Future<bool> Function() stillCurrent}) {
     requests++;
     return response.future;
   }
@@ -337,7 +342,11 @@ void main() {
     await pumpEventQueue();
     expect(opened, hasLength(2));
   });
-  for (final (state, minutes) in [('ready', 0), ('missing', 0), ('missing', 11)]) {
+  for (final (state, minutes) in [
+    ('ready', 0),
+    ('missing', 0),
+    ('missing', 11)
+  ]) {
     testWidgets(
         'tap after startup failure checks status only: $state, $minutes min old',
         (t) async {
@@ -413,7 +422,8 @@ void main() {
     expect(reminder.at,
         attempt.started.add(const Duration(minutes: 10, seconds: 30)));
     expect(reminder.title, 'Estimate not finished');
-    expect(reminder.body, 'Open Ravlo to try again or enter the meal yourself.');
+    expect(
+        reminder.body, 'Open Ravlo to try again or enter the meal yourself.');
     expect(reminder.payload, attempt.id);
     expect(reminder.id, estimateReminderNotificationId(attempt.id));
     expect(reminder.id, isNot(estimateAlertNotificationId(attempt.id)));
@@ -472,7 +482,8 @@ void main() {
     }
   });
 
-  test('a failing reminder clear never hides a ready or failed alert', () async {
+  test('a failing reminder clear never hides a ready or failed alert',
+      () async {
     final device = _Display()..failClear = true;
     expect(
         await displayEstimateAlert(
@@ -542,11 +553,112 @@ void main() {
     expect(find.text('Check estimate'), findsOneWidget);
   });
 
-  testWidgets('deleting a meal clears its reminder', (t) async {
+  testWidgets(
+      'opening a pending meal clears its shown alert but keeps its reminder',
+      (t) async {
     final device = _Device()
       ..optedIn = true
       ..permission = true;
     final attempt = PhotoAttempt.create('owner', portionDate, 1);
+    final reminderId = estimateReminderNotificationId(attempt.id);
+    device.shown.add(estimateAlertNotificationId(attempt.id));
+    device.pending.add(reminderId);
+    final store = _MemoryStore(_attemptMeal(attempt));
+    await t.pumpWidget(Tier1App(
+        store: store,
+        camera: FakeCameraService(),
+        alerts: EstimateAlerts(device),
+        clock: FakeClock(tz.TZDateTime.utc(2026, 11, 8, 12))));
+    await t.pumpAndSettle();
+    await t.tap(find.text('History'));
+    await t.pumpAndSettle();
+    await openSavedMeal(t, 'Portion meal');
+    await t.pumpAndSettle();
+    expect(device.shown, isEmpty);
+    expect(device.pending, {reminderId});
+    expect(device.cleared, isEmpty);
+  });
+
+  testWidgets('opening a pending meal clears a reminder that has been shown',
+      (t) async {
+    final device = _Device()
+      ..optedIn = true
+      ..permission = true;
+    final attempt = PhotoAttempt.create('owner', portionDate, 1);
+    device.shown.add(estimateReminderNotificationId(attempt.id));
+    final store = _MemoryStore(_attemptMeal(attempt));
+    await t.pumpWidget(Tier1App(
+        store: store,
+        camera: FakeCameraService(),
+        alerts: EstimateAlerts(device),
+        clock: FakeClock(tz.TZDateTime.utc(2026, 11, 8, 12))));
+    await t.pumpAndSettle();
+    await t.tap(find.text('History'));
+    await t.pumpAndSettle();
+    await openSavedMeal(t, 'Portion meal');
+    await t.pumpAndSettle();
+    expect(device.shown, isEmpty);
+  });
+
+  testWidgets('opening a completed meal clears its shown alert', (t) async {
+    final device = _Device()
+      ..optedIn = true
+      ..permission = true;
+    final attempt = PhotoAttempt.create('owner', portionDate, 1);
+    device.shown.add(estimateAlertNotificationId(attempt.id));
+    final saved =
+        _attemptMeal(attempt).withAnalysis(portionAnalysis()).withRevision(2);
+    final store = _MemoryStore(saved);
+    await t.pumpWidget(Tier1App(
+        store: store,
+        camera: FakeCameraService(),
+        alerts: EstimateAlerts(device),
+        clock: FakeClock(tz.TZDateTime.utc(2026, 11, 8, 12))));
+    await t.pumpAndSettle();
+    await t.tap(find.text('History'));
+    await t.pumpAndSettle();
+    await openSavedMeal(t, 'Portion meal');
+    await t.pumpAndSettle();
+    expect(store.meal!.completedAttemptId, attempt.id);
+    expect(device.shown, isEmpty);
+  });
+
+  testWidgets('a failing alert device never blocks opening or deleting a meal',
+      (t) async {
+    final device = _Device()
+      ..optedIn = true
+      ..permission = true
+      ..failAlert = true
+      ..failReminder = true;
+    final attempt = PhotoAttempt.create('owner', portionDate, 1);
+    final store = _MemoryStore(_attemptMeal(attempt));
+    await t.pumpWidget(Tier1App(
+        store: store,
+        camera: FakeCameraService(),
+        alerts: EstimateAlerts(device),
+        clock: FakeClock(tz.TZDateTime.utc(2026, 11, 8, 12))));
+    await t.pumpAndSettle();
+    await t.tap(find.text('History'));
+    await t.pumpAndSettle();
+    await openSavedMeal(t, 'Portion meal');
+    await t.pumpAndSettle();
+    expect(find.byTooltip('Delete meal'), findsOneWidget);
+    await t.tap(find.byTooltip('Delete meal'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Delete'));
+    await t.pumpAndSettle();
+    expect(store.meal, isNull);
+    expect(find.byTooltip('Delete meal'), findsNothing);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('deleting a meal clears its alert and its reminder', (t) async {
+    final device = _Device()
+      ..optedIn = true
+      ..permission = true;
+    final attempt = PhotoAttempt.create('owner', portionDate, 1);
+    device.shown.add(estimateAlertNotificationId(attempt.id));
+    device.pending.add(estimateReminderNotificationId(attempt.id));
     final store = _MemoryStore(_attemptMeal(attempt));
     await t.pumpWidget(Tier1App(
         store: store,
@@ -563,10 +675,13 @@ void main() {
     await t.tap(find.text('Delete'));
     await t.pumpAndSettle();
     expect(device.cleared, [attempt.id]);
+    expect(device.shown, isEmpty);
+    expect(device.pending, isEmpty);
     expect(store.meal, isNull);
   });
 
-  testWidgets('editing a meal so its attempt no longer applies clears the reminder',
+  testWidgets(
+      'editing a meal so its attempt no longer applies clears the reminder',
       (t) async {
     final device = _Device()
       ..optedIn = true
