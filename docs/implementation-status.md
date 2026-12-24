@@ -1,3 +1,26 @@
+## Ask once, foods by picture — 2026-12-25
+
+**Verified on the Samsung** with the [signed build](https://github.com/ia23a-lachnita/calorix/actions/runs/51681204968) of `9c7a716` (`c02be723…`) and the bundled bowl.
+
+- The first photo asked "Send this photo for analysis?" right after the gallery import. The next one went to the estimate without a question, also after an app restart. Logging a photo now takes one tap.
+- "Send photos automatically" in Profile switched off made Ravlo ask again, without the sentence "Ravlo asks this once". The Scan sentence followed the switch. It was left on.
+- Add food shows the 73 built-in foods as photos with a short name and calories. "boiled egg" found "Egg, boiled". The Change food dialog uses the same pictures; it was checked in renders and widget tests, not on the phone.
+- Four test meals and the sample file were removed; the day was empty before and after.
+
+**Consent rules.** No answer yet: ask once and remember a yes. Switched off in Profile: ask every time and do not remember. An unreadable setting asks. A photo kept on the phone is sent only through "Estimate photo".
+
+**Food photos.** From Wikimedia Commons under CC0, public domain or CC BY, cropped to squares, 2.2 MB in all. Creator, license and link are listed under Food photo credits in Profile. The USDA records and their checksum are unchanged.
+
+**Tests.** `fast_capture_test.dart` shared one photo path between tests, so an image still loading in one test blocked the next. "Leaving the fresh editor" had only passed because of that; it now leaves during the slide. A repeated path does not occur in the app.
+
+**Observation.** The same bundled photo gave 599, 562 and 548 kcal.
+
+**Seen, not fixed yet.** While searching, the result can stay partly scrolled away and the two buttons take room beside the keyboard. A picked food starts at 100 g and the calories have to be recalculated by hand for another amount. The send question is a long text.
+
+### Editing attempts
+
+2026-12-24 · subq-savant-1.5 through the Codex tool · Ask once: stopped at the 40 min limit without a report or test run; usable after the host fixed four points. Foods by picture: complete, with an accurate report.
+
 ## Alert with meal and calories, waiting screen — 2026-12-24
 
 **Verified on the Samsung** with the [signed build](https://github.com/ia23a-lachnita/calorix/actions/runs/51588434186) of `adcfcb8` (`ff0f0146…`), the bundled bowl and the app killed after Send.
