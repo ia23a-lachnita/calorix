@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:calorix/core/time/clock.dart';
 import 'package:calorix/features/tier1/local_meal.dart';
@@ -170,6 +171,8 @@ class _RecoveryCloud extends _Cloud implements RecoveryCloud {
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   for (final change in ['none', 'edit', 'delete']) {
     testWidgets('cold recovery after $change checks status without another photo', (t) async {
       final store = _Store(), cloud = _RecoveryCloud();
@@ -574,9 +577,9 @@ void main() {
 
     await visible(t, find.text('Estimate photo'));
     await t.tap(find.text('Estimate photo'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Send photo'));
+    // The first send was the one question; this one goes without asking.
     await t.pump();
+    expect(find.text('Send this photo for analysis?'), findsNothing);
     cloud.responses[1].complete(portionAnalysis());
     await t.pumpAndSettle();
     expect(cloud.calls, 2);
@@ -742,9 +745,9 @@ void main() {
     final revisionAfterFailure = store.records.single.revision;
     await visible(t, find.text('Estimate photo'));
     await t.tap(find.text('Estimate photo'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Send photo'));
+    // The first send was the one question; this one goes without asking.
     await t.pump();
+    expect(find.text('Send this photo for analysis?'), findsNothing);
     expect(cloud.calls, 2);
     expect(store.records.single.revision, revisionAfterFailure + 1);
     expect(store.consentWrites, 1);
@@ -981,5 +984,71 @@ void main() {
     await t.pumpAndSettle();
     expect(copied, 0);
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets(
+      'switching automatic sending off asks again and switching it on sends',
+      (t) async {
+    SharedPreferences.setMockInitialValues({'tier1.sendPhotos.v1': true});
+    final store = _Store(), cloud = _Cloud();
+    await store.save(portionMeal(photo: true));
+    await t.pumpWidget(Tier1App(
+        store: store,
+        camera: FakeCameraService(),
+        cloud: cloud,
+        clock: FakeClock(tz.TZDateTime.utc(2026, 11, 8, 12))));
+    await t.pumpAndSettle();
+    expect(
+        find.text('New photos are sent to Google Cloud for an estimate.'),
+        findsOneWidget);
+
+    await t.tap(find.byTooltip('Profile'));
+    await t.pumpAndSettle();
+    await t.tap(find.byType(Switch));
+    await t.pumpAndSettle();
+    expect((await SharedPreferences.getInstance()).getBool('tier1.sendPhotos.v1'),
+        isFalse);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    expect(
+        find.text(
+            'Photos stay on this phone until you choose cloud analysis.'),
+        findsOneWidget);
+
+    await t.tap(find.text('History'));
+    await t.pumpAndSettle();
+    await openSavedMeal(t, 'Portion meal');
+    await t.pumpAndSettle();
+    await visible(t, find.text('Estimate photo'));
+    await t.tap(find.text('Estimate photo'));
+    await t.pumpAndSettle();
+    expect(find.text('Send this photo for analysis?'), findsOneWidget);
+    expect(cloud.calls, 0);
+    await t.tap(find.text('Keep local'));
+    await t.pumpAndSettle();
+
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Profile'));
+    await t.pumpAndSettle();
+    await t.tap(find.byType(Switch));
+    await t.pumpAndSettle();
+    expect((await SharedPreferences.getInstance()).getBool('tier1.sendPhotos.v1'),
+        isTrue);
+    await t.pageBack();
+    await t.pumpAndSettle();
+
+    await openSavedMeal(t, 'Portion meal');
+    await t.pumpAndSettle();
+    await visible(t, find.text('Estimate photo'));
+    await t.tap(find.text('Estimate photo'));
+    final waiting = Stopwatch()..start();
+    while (cloud.calls < 1 && waiting.elapsed < const Duration(seconds: 10)) {
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.text('Send this photo for analysis?'), findsNothing);
+    expect(cloud.calls, 1);
+    cloud.response.complete(portionAnalysis());
+    await t.pumpAndSettle();
   });
 }

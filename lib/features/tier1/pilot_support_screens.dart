@@ -215,6 +215,8 @@ class PilotProfileScreen extends StatelessWidget {
     required this.onThemeChanged,
     this.onGoals,
     this.alerts,
+    this.sendPhotos,
+    this.onSendPhotosChanged,
     this.meals = const [],
     this.targets = Tier1Targets.defaults,
   });
@@ -222,6 +224,8 @@ class PilotProfileScreen extends StatelessWidget {
   final ValueChanged<ThemeMode> onThemeChanged;
   final VoidCallback? onGoals;
   final EstimateAlerts? alerts;
+  final Tier1SendPhotosStore? sendPhotos;
+  final ValueChanged<bool>? onSendPhotosChanged;
   final List<Tier1Meal> meals;
   final Tier1Targets targets;
 
@@ -333,6 +337,12 @@ class PilotProfileScreen extends StatelessWidget {
             const SizedBox(height: 10),
             if (alerts != null) ...[
               _Card(child: _AlertPreference(alerts!)),
+              const SizedBox(height: 10),
+            ],
+            if (sendPhotos != null) ...[
+              _Card(
+                  child: _SendPhotosPreference(sendPhotos!,
+                      onChanged: onSendPhotosChanged)),
               const SizedBox(height: 10),
             ],
             if (onGoals != null) ...[
@@ -472,6 +482,75 @@ class _AlertPreferenceState extends State<_AlertPreference> {
         subtitle: Text(_failed
             ? 'Check your connection and notifications in Android settings, then try again.'
             : 'Get a private alert through Google when a photo estimate is ready.'),
+        value: _enabled,
+        onChanged: _busy ? null : _change,
+      );
+}
+
+class _SendPhotosPreference extends StatefulWidget {
+  const _SendPhotosPreference(this.store, {this.onChanged});
+  final Tier1SendPhotosStore store;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  State<_SendPhotosPreference> createState() => _SendPhotosPreferenceState();
+}
+
+class _SendPhotosPreferenceState extends State<_SendPhotosPreference> {
+  bool _enabled = false;
+  bool _busy = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    var value = false;
+    try {
+      value = await widget.store.read() ?? false;
+    } catch (_) {
+      // Keep automatic sending off when preferences are unavailable.
+    }
+    if (!mounted) return;
+    setState(() {
+      _enabled = value;
+      _busy = false;
+    });
+  }
+
+  Future<void> _change(bool value) async {
+    final previous = _enabled;
+    final onChanged = widget.onChanged;
+    setState(() => _busy = true);
+    var saved = previous;
+    try {
+      await widget.store.write(value);
+      saved = value;
+    } catch (_) {
+      try {
+        saved = await widget.store.read() ?? false;
+      } catch (_) {
+        // Keep the last known saved state.
+      }
+    }
+    // Scan needs the saved answer even when Profile is already closed.
+    if (saved != previous) onChanged?.call(saved);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _enabled = saved;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Send photos automatically',
+            style: TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: const Text(
+            'New photos go to Google Cloud in the United States for an estimate. When off, Ravlo asks each time.'),
         value: _enabled,
         onChanged: _busy ? null : _change,
       );

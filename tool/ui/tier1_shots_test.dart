@@ -17,6 +17,7 @@ import 'package:calorix/features/tier1/tier1_app.dart';
 import 'package:calorix/features/tier1/tier1_cloud.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timezone/timezone.dart' as tz;
 
@@ -206,6 +207,10 @@ Future<void> tapCentred(WidgetTester tester, Finder target) async {
 }
 
 void main() {
+  // This file only runs under flutter_test.
+  // ignore: invalid_use_of_visible_for_testing_member
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   // A missed tap would silently save a picture of the wrong screen.
   WidgetController.hitTestWarningShouldBeFatal = true;
   setUpAll(_loadFonts);

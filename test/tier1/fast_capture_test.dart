@@ -5,9 +5,11 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:calorix/features/tier1/local_meal.dart';
 import 'package:calorix/features/tier1/local_meal_store.dart';
 import 'package:calorix/features/tier1/tier1_app.dart';
+import 'package:calorix/features/tier1/targets.dart';
 import 'package:calorix/features/tier1/tier1_cloud.dart';
 import '../scan/support/fake_camera_service.dart';
 import 'support/portion_fixtures.dart';
@@ -83,10 +85,40 @@ class _Cloud extends Tier1Cloud {
   }
 }
 
+class _SendPhotos extends Tier1SendPhotosStore {
+  _SendPhotos(
+      {this.failRead = false, this.failWrite = false});
+  bool? saved;
+  final bool failRead, failWrite;
+  Completer<void>? readGate, writeGate;
+  int writes = 0;
+
+  @override
+  Future<bool?> read() async {
+    if (failRead) throw const FileSystemException('synthetic read failure');
+    await readGate?.future;
+    return saved;
+  }
+
+  @override
+  Future<void> write(bool value) async {
+    writes++;
+    if (failWrite) throw const FileSystemException('synthetic write failure');
+    await writeGate?.future;
+    saved = value;
+  }
+}
+
 Future<void> _start(WidgetTester t, _PhotoStore store, _PhotoCamera camera,
-    {Tier1Cloud? cloud, Future<void> Function()? initialize}) async {
+    {Tier1Cloud? cloud,
+    Future<void> Function()? initialize,
+    Tier1SendPhotosStore? sendPhotos}) async {
   await t.pumpWidget(Tier1App(
-      store: store, camera: camera, cloud: cloud, initializeCloud: initialize));
+      store: store,
+      camera: camera,
+      cloud: cloud,
+      initializeCloud: initialize,
+      sendPhotos: sendPhotos));
   await t.pumpAndSettle();
 }
 
@@ -131,6 +163,7 @@ void main() {
   setUpAll(() {
     jpeg = File('assets/images/coffee-oatmeal.jpg').readAsBytesSync();
   });
+  setUp(() => SharedPreferences.setMockInitialValues({}));
 
   testWidgets(
       'valid JPEG capture reaches a saved editor without cloud dispatch',
@@ -422,5 +455,257 @@ void main() {
     expect(store.records, isEmpty);
     expect(cloud.calls, 0);
     expect(find.text('Send this photo for analysis?'), findsNothing);
+  });
+
+  testWidgets(
+      'first send asks once, is remembered across an app restart, and the next capture sends without asking',
+      (t) async {
+    final store = _PhotoStore(), camera = _PhotoCamera(jpeg), cloud = _Cloud();
+    await _start(t, store, camera, cloud: cloud);
+    expect(
+        find.text(
+            'Photos stay on this phone until you choose cloud analysis.'),
+        findsOneWidget);
+    await _take(t, store);
+    await _until(
+        t, () => find.text('Send this photo for analysis?').evaluate().isNotEmpty);
+    await t.pumpAndSettle();
+    expect(
+        find.textContaining(
+            'Ravlo asks this once. You can change it in Profile.'),
+        findsOneWidget);
+    await t.tap(find.text('Send photo'));
+    await _until(
+        t,
+        () =>
+            cloud.calls == 1 &&
+            store.records.first.cloudConsent &&
+            store.records.first.served != null);
+    await t.pumpAndSettle();
+    final preferences = await SharedPreferences.getInstance();
+    expect(preferences.getBool('tier1.sendPhotos.v1'), isTrue);
+    await t.tap(find.byTooltip('Back'));
+    await _until(
+        t,
+        () => find
+            .byKey(const Key('nav-item-scan'))
+            .hitTestable()
+            .evaluate()
+            .isNotEmpty);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('nav-item-scan')));
+    await t.pumpAndSettle();
+    expect(find.text('New photos are sent to Google Cloud for an estimate.'),
+        findsOneWidget);
+
+    // Restart the app with the saved preference.
+    await t.pumpWidget(const SizedBox());
+    await t.pumpAndSettle();
+    await _start(t, store, camera, cloud: cloud);
+    expect(
+        find.text('New photos are sent to Google Cloud for an estimate.'),
+        findsOneWidget);
+    await t.tap(find.text('Take photo'));
+    await _until(t, () => cloud.calls == 2);
+    await t.pumpAndSettle();
+    expect(find.text('Send this photo for analysis?'), findsNothing);
+    expect(cloud.calls, 2);
+    expect(store.records.length, 2);
+  });
+
+  testWidgets('Keep local remembers nothing and asks again on Estimate photo',
+      (t) async {
+    final store = _PhotoStore(), camera = _PhotoCamera(jpeg), cloud = _Cloud();
+    await _start(t, store, camera, cloud: cloud);
+    await _take(t, store);
+    await _until(
+        t, () => find.text('Send this photo for analysis?').evaluate().isNotEmpty);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Keep local'));
+    await t.pumpAndSettle();
+    expect(cloud.calls, 0);
+    expect((await SharedPreferences.getInstance()).getBool('tier1.sendPhotos.v1'),
+        isNull);
+    await t.tap(find.text('Estimate photo'));
+    await t.pumpAndSettle();
+    expect(find.text('Send this photo for analysis?'), findsOneWidget);
+    expect(cloud.calls, 0);
+  });
+
+  testWidgets('tapping twice while Ravlo reads or saves the answer sends once',
+      (t) async {
+    final store = _PhotoStore(), camera = _PhotoCamera(jpeg), cloud = _Cloud();
+    final sendPhotos = _SendPhotos();
+    await _start(t, store, camera, cloud: cloud, sendPhotos: sendPhotos);
+    await _take(t, store);
+    await _until(
+        t, () => find.text('Send this photo for analysis?').evaluate().isNotEmpty);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Keep local'));
+    await t.pumpAndSettle();
+
+    sendPhotos.readGate = Completer<void>();
+    await t.tap(find.text('Estimate photo'));
+    await t.pump();
+    await t.tap(find.text('Estimate photo'));
+    await t.pump();
+    sendPhotos.readGate!.complete();
+    await t.pumpAndSettle();
+    expect(find.text('Send this photo for analysis?'), findsOneWidget);
+
+    sendPhotos.writeGate = Completer<void>();
+    await t.tap(find.text('Send photo'));
+    await t.pumpAndSettle();
+    expect(find.text('Send this photo for analysis?'), findsNothing);
+    await t.tap(find.text('Estimate photo'));
+    await t.pump();
+    expect(cloud.calls, 0);
+    sendPhotos.writeGate!.complete();
+    await _until(t, () => cloud.calls == 1);
+    await t.pumpAndSettle();
+    expect(find.text('Send this photo for analysis?'), findsNothing);
+    expect(cloud.calls, 1);
+    expect(sendPhotos.writes, 1);
+  });
+
+  testWidgets('dismissing the send dialog remembers nothing', (t) async {
+    final store = _PhotoStore(), camera = _PhotoCamera(jpeg), cloud = _Cloud();
+    await _start(t, store, camera, cloud: cloud);
+    await _take(t, store);
+    await _until(
+        t, () => find.text('Send this photo for analysis?').evaluate().isNotEmpty);
+    await t.pumpAndSettle();
+    t.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await t.pumpAndSettle();
+    expect(cloud.calls, 0);
+    expect((await SharedPreferences.getInstance()).getBool('tier1.sendPhotos.v1'),
+        isNull);
+  });
+
+  testWidgets('a failed preference read still asks before sending', (t) async {
+    final store = _PhotoStore(), camera = _PhotoCamera(jpeg), cloud = _Cloud();
+    final sendPhotos = _SendPhotos(failRead: true);
+    await _start(t, store, camera, cloud: cloud, sendPhotos: sendPhotos);
+    await _take(t, store);
+    await _until(
+        t, () => find.text('Send this photo for analysis?').evaluate().isNotEmpty);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Send photo'));
+    await _until(t, () => cloud.calls == 1);
+    // An unread answer may be a no, so this yes must not overwrite it.
+    expect(sendPhotos.writes, 0);
+  });
+
+  testWidgets(
+      'a failed preference save still sends this photo and asks again next time',
+      (t) async {
+    final store = _PhotoStore(), camera = _PhotoCamera(jpeg), cloud = _Cloud();
+    final sendPhotos = _SendPhotos(failWrite: true);
+    await _start(t, store, camera, cloud: cloud, sendPhotos: sendPhotos);
+    await _take(t, store);
+    await _until(
+        t, () => find.text('Send this photo for analysis?').evaluate().isNotEmpty);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Send photo'));
+    await _until(
+        t,
+        () =>
+            cloud.calls == 1 &&
+            store.records.first.cloudConsent &&
+            store.records.first.served != null);
+    await t.pumpAndSettle();
+    expect(sendPhotos.writes, 1);
+    expect(sendPhotos.saved, isNull);
+    await Scrollable.ensureVisible(t.element(find.text('Estimate photo')),
+        alignment: .5);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Estimate photo'));
+    await t.pumpAndSettle();
+    expect(find.text('Send this photo for analysis?'), findsOneWidget);
+    expect(cloud.calls, 1);
+  });
+
+  testWidgets(
+      'opening an old local photo meal sends nothing when automatic sending is on',
+      (t) async {
+    SharedPreferences.setMockInitialValues({'tier1.sendPhotos.v1': true});
+    final store = _PhotoStore(), camera = _PhotoCamera(jpeg), cloud = _Cloud();
+    await store.save(Tier1Meal(
+        id: 'old-photo',
+        capturedAt: portionDate,
+        name: 'Old photo',
+        photoPath: '/old-photo-fixture.jpg',
+        source: 'photo'));
+    await _start(t, store, camera, cloud: cloud);
+    expect(
+        find.text('New photos are sent to Google Cloud for an estimate.'),
+        findsOneWidget);
+    await t.tap(find.text('History'));
+    await t.pumpAndSettle();
+    await openSavedMeal(t, 'Old photo');
+    await t.pumpAndSettle();
+    expect(find.text('Send this photo for analysis?'), findsNothing);
+    expect(cloud.calls, 0);
+    expect(find.text('Estimate photo'), findsOneWidget);
+  });
+
+  testWidgets(
+      'switching automatic sending off in Profile asks again and updates Scan',
+      (t) async {
+    SharedPreferences.setMockInitialValues({'tier1.sendPhotos.v1': true});
+    final store = _PhotoStore(), camera = _PhotoCamera(jpeg), cloud = _Cloud();
+    await _start(t, store, camera, cloud: cloud);
+    expect(
+        find.text('New photos are sent to Google Cloud for an estimate.'),
+        findsOneWidget);
+    await t.tap(find.byTooltip('Profile'));
+    await t.pumpAndSettle();
+    expect(find.text('Send photos automatically'), findsOneWidget);
+    expect(
+        find.text(
+            'New photos go to Google Cloud in the United States for an estimate. When off, Ravlo asks each time.'),
+        findsOneWidget);
+    await t.tap(find.byType(Switch));
+    await t.pumpAndSettle();
+    expect((await SharedPreferences.getInstance()).getBool('tier1.sendPhotos.v1'),
+        isFalse);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    expect(
+        find.text(
+            'Photos stay on this phone until you choose cloud analysis.'),
+        findsOneWidget);
+    await _take(t, store);
+    await _until(
+        t, () => find.text('Send this photo for analysis?').evaluate().isNotEmpty);
+    await t.pumpAndSettle();
+    expect(cloud.calls, 0);
+    expect(find.textContaining('Ravlo asks this once'), findsNothing);
+    await t.tap(find.text('Send photo'));
+    await _until(t, () => cloud.calls == 1);
+    await t.pumpAndSettle();
+    expect((await SharedPreferences.getInstance()).getBool('tier1.sendPhotos.v1'),
+        isFalse);
+  });
+
+  testWidgets('switching automatic sending on in Profile is consent', (t) async {
+    final store = _PhotoStore(), camera = _PhotoCamera(jpeg), cloud = _Cloud();
+    await _start(t, store, camera, cloud: cloud);
+    await t.tap(find.byTooltip('Profile'));
+    await t.pumpAndSettle();
+    await t.tap(find.byType(Switch));
+    await t.pumpAndSettle();
+    expect((await SharedPreferences.getInstance()).getBool('tier1.sendPhotos.v1'),
+        isTrue);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    expect(
+        find.text('New photos are sent to Google Cloud for an estimate.'),
+        findsOneWidget);
+    await _take(t, store);
+    await _until(t, () => cloud.calls == 1);
+    await t.pumpAndSettle();
+    expect(find.text('Send this photo for analysis?'), findsNothing);
+    expect(cloud.calls, 1);
   });
 }

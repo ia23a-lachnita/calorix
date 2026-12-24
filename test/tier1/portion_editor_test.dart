@@ -2,6 +2,7 @@ import 'support/dashboard_navigation.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:calorix/core/time/clock.dart';
@@ -116,6 +117,8 @@ Future<void> apply(WidgetTester tester, String value) async {
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   testWidgets(
       'a third of one photographed food adjusts that food in the saved meal',
       (tester) async {

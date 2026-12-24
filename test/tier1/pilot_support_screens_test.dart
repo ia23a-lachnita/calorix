@@ -1,8 +1,33 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:calorix/features/tier1/local_meal.dart';
 import 'package:calorix/features/tier1/pilot_support_screens.dart';
 import 'package:calorix/features/tier1/targets.dart';
+
+
+class _SendPhotos extends Tier1SendPhotosStore {
+  _SendPhotos(
+      {this.failWrite = false});
+  bool saved = false;
+  final bool failWrite;
+  Completer<void>? writeGate;
+  int writes = 0;
+
+  @override
+  Future<bool> read() async {
+    return saved;
+  }
+
+  @override
+  Future<void> write(bool value) async {
+    writes++;
+    if (failWrite) throw StateError('synthetic write failure');
+    await writeGate?.future;
+    saved = value;
+  }
+}
 
 void main() {
   testWidgets('AI actions open local history and scan', (tester) async {
@@ -94,5 +119,86 @@ void main() {
     expect(find.textContaining('Sign-in and meal sync are not available'),
         findsOneWidget);
     expect(find.text('Sign in'), findsNothing);
+  });
+
+  test('send photos store has no answer by default and writes its key', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = Tier1SendPhotosStore();
+    expect(await store.read(), isNull);
+    await store.write(true);
+    expect(await store.read(), isTrue);
+    expect((await SharedPreferences.getInstance()).getBool('tier1.sendPhotos.v1'),
+        isTrue);
+  });
+
+  testWidgets('profile shows the automatic photo switch and saves changes',
+      (tester) async {
+    final store = _SendPhotos();
+    bool? changed;
+    await tester.pumpWidget(MaterialApp(
+        home: PilotProfileScreen(
+            themeMode: ThemeMode.system,
+            onThemeChanged: (_) {},
+            sendPhotos: store,
+            onSendPhotosChanged: (value) => changed = value)));
+    await tester.pumpAndSettle();
+    expect(find.text('Send photos automatically'), findsOneWidget);
+    expect(
+        find.text(
+            'New photos go to Google Cloud in the United States for an estimate. When off, Ravlo asks each time.'),
+        findsOneWidget);
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(store.writes, 1);
+    expect(store.saved, isTrue);
+    expect(changed, isTrue);
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+  });
+
+  testWidgets('closing profile while the switch saves still reports it',
+      (tester) async {
+    final store = _SendPhotos()..writeGate = Completer<void>();
+    bool? changed;
+    await tester.pumpWidget(MaterialApp(
+        home: PilotProfileScreen(
+            themeMode: ThemeMode.system,
+            onThemeChanged: (_) {},
+            sendPhotos: store,
+            onSendPhotosChanged: (value) => changed = value)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Switch));
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox());
+    store.writeGate!.complete();
+    await tester.pumpAndSettle();
+    expect(changed, isTrue);
+  });
+
+  testWidgets('profile switch shows the saved state when saving fails',
+      (tester) async {
+    final store = _SendPhotos(failWrite: true);
+    bool? changed;
+    await tester.pumpWidget(MaterialApp(
+        home: PilotProfileScreen(
+            themeMode: ThemeMode.system,
+            onThemeChanged: (_) {},
+            sendPhotos: store,
+            onSendPhotosChanged: (value) => changed = value)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(store.writes, 1);
+    expect(store.saved, isFalse);
+    expect(changed, isNull);
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+  });
+
+  testWidgets('profile hides the automatic photo switch without a photo cloud',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+        home: PilotProfileScreen(
+            themeMode: ThemeMode.system, onThemeChanged: (_) {})));
+    expect(find.text('Send photos automatically'), findsNothing);
   });
 }

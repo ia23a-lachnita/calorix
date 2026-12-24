@@ -76,10 +76,12 @@ class Tier1App extends StatelessWidget {
       this.estimateReady,
       this.correction,
       this.initializeCloud,
+      this.sendPhotos,
       this.clock,
       this.workflow,
       this.elapsedMilliseconds});
   final Tier1MealStore? store;
+  final Tier1SendPhotosStore? sendPhotos;
   final Clock? clock;
   final CameraService? camera;
   final Tier1Cloud? cloud;
@@ -100,6 +102,7 @@ class Tier1App extends StatelessWidget {
           home: _Tier1Home(
               store: store,
               alerts: alerts,
+              sendPhotos: sendPhotos,
               estimateReady: estimateReady,
               camera: camera,
               clock: clock ?? RealClock(),
@@ -118,12 +121,14 @@ class _Tier1Home extends StatefulWidget {
       this.camera,
       this.cloud,
       this.alerts,
+      this.sendPhotos,
       this.estimateReady,
       this.correction,
       this.workflow,
       this.elapsedMilliseconds,
       required this.clock});
   final Tier1MealStore? store;
+  final Tier1SendPhotosStore? sendPhotos;
   final Clock clock;
   final CameraService? camera;
   final Tier1Cloud? cloud;
@@ -154,6 +159,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
   GlobalKey<_MealEditorState>? _editorKey;
   StreamSubscription<String>? _readySubscription;
   Tier1Meal? _pendingGalleryMeal;
+  bool _pendingGalleryEstimate = false;
   bool _barcodeOpen = false;
   bool _initializing = true;
   bool _startupPermissionChecked = false;
@@ -161,6 +167,9 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
   final _pages = PageController(initialPage: 2);
   Tier1TargetStore _targetStore = Tier1TargetStore();
   Tier1Targets _targets = Tier1Targets.defaults;
+  late final Tier1SendPhotosStore _sendPhotosStore =
+      widget.sendPhotos ?? Tier1SendPhotosStore();
+  bool _sendPhotos = false;
   int _lifecycleEpoch = 0;
   _CaptureFlight? _captureFlight;
   @override
@@ -192,6 +201,8 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
         _store = widget.store;
       }
       _targets = await _targetStore.load();
+      // Only the Scan sentence needs this; opening the app must not wait.
+      unawaited(_readSendPhotos());
       // Injected stores opt into a sink; do not write into a fake test root.
       _workflow = widget.workflow ??
           (widget.store == null
@@ -393,7 +404,19 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
     } finally {
       _editorKey = null;
       _openingMeal = false;
+      // The first yes is given in the editor; Scan must not claim otherwise.
+      if (mounted) unawaited(_readSendPhotos());
     }
+  }
+
+  Future<void> _readSendPhotos() async {
+    var value = false;
+    try {
+      value = widget.cloud != null && await _sendPhotosStore.read() == true;
+    } catch (_) {
+      // Without a readable answer Ravlo asks before sending.
+    }
+    if (mounted && value != _sendPhotos) setState(() => _sendPhotos = value);
   }
 
   Future<void> _openRoute(Tier1Meal meal,
@@ -445,6 +468,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
             alerts: widget.alerts,
             cloud: widget.cloud,
             correction: widget.correction,
+            sendPhotos: _sendPhotosStore,
             clock: widget.clock,
             workflow: _workflow!,
             elapsedMilliseconds: _ticks,
@@ -533,12 +557,19 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
     if (_tab != 2 || ModalRoute.isCurrentOf(context) != true || _openingMeal) {
       return;
     }
-    unawaited(_open(meal, allowRoute: () {
+    final startEstimate = _pendingGalleryEstimate;
+    _pendingGalleryEstimate = false;
+    unawaited(_open(
+        meal,
+        startEstimate: startEstimate,
+        allowInitialEstimate: () => mounted && _isForeground,
+        allowRoute: () {
       if (!mounted || _tab != 2 || ModalRoute.isCurrentOf(context) != true) {
         return false;
       }
       if (!_isForeground) {
         _pendingGalleryMeal = meal;
+        _pendingGalleryEstimate = startEstimate;
         return false;
       }
       return true;
@@ -584,6 +615,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
       await _refresh();
       if (mounted && _tab == 2 && ModalRoute.isCurrentOf(context) == true) {
         _pendingGalleryMeal = _meals.firstWhere((m) => m.id == id);
+        _pendingGalleryEstimate = !recover;
         _openPendingGalleryMeal();
       }
     } catch (_) {
@@ -821,8 +853,10 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
           right: 20,
           bottom: 24,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text(
-                'Photos stay on this phone until you choose cloud analysis.',
+            Text(
+                _sendPhotos
+                    ? 'New photos are sent to Google Cloud for an estimate.'
+                    : 'Photos stay on this phone until you choose cloud analysis.',
                 textAlign: TextAlign.center),
             const SizedBox(height: 16),
             Stack(alignment: Alignment.topCenter, children: [
@@ -980,6 +1014,10 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
       final appearance = PilotTheme.of(routeContext);
       return PilotProfileScreen(
         alerts: widget.alerts,
+        sendPhotos: widget.cloud == null ? null : _sendPhotosStore,
+        onSendPhotosChanged: (value) {
+          if (mounted) setState(() => _sendPhotos = value);
+        },
         themeMode: appearance.mode,
         onThemeChanged: appearance.setMode,
         meals: _meals,
@@ -1341,6 +1379,7 @@ class _MealEditor extends StatefulWidget {
       this.alerts,
       this.cloud,
       this.correction,
+      required this.sendPhotos,
       required this.clock,
       required this.workflow,
       required this.elapsedMilliseconds,
@@ -1357,6 +1396,7 @@ class _MealEditor extends StatefulWidget {
   final EstimateAlerts? alerts;
   final Tier1Cloud? cloud;
   final Tier1CorrectionService? correction;
+  final Tier1SendPhotosStore sendPhotos;
   final WorkflowSink workflow;
   final int Function() elapsedMilliseconds;
   final int? captureTick;
@@ -1405,6 +1445,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
       _frameWanted = false,
       _frameRecorded = false;
   bool _initialOfferConsumed = false;
+  bool _askingToSend = false;
   MealAnalysisOperation? _joinedAnalysis;
   bool _captureHeroActive = false;
   bool _photoScrolledAway = false;
@@ -1892,6 +1933,47 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
     setState(() => _joinAnalysis(operation));
   }
 
+  /// Asks when Ravlo has no standing yes; true when the photo may be sent.
+  Future<bool> _maySendPhoto() async {
+    bool? sendPhotos;
+    try {
+      sendPhotos = await widget.sendPhotos.read();
+    } catch (_) {
+      sendPhotos = false;
+    }
+    if (sendPhotos == true) return true;
+    if (!mounted || _busy || _dirty || _deleted) return false;
+    final askOnce = sendPhotos == null;
+    final once =
+        askOnce ? ' Ravlo asks this once. You can change it in Profile.' : '';
+    final approved = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+                title: const Text('Send this photo for analysis?'),
+                scrollable: true,
+                content: widget.cloud is RecoveryCloud
+                    ? Text('Ravlo sends this photo without metadata to Google Cloud in the United States. You can close the app. If the upload fails, Ravlo may retry for 10 minutes. Your private estimate is available for 24 hours, then queued for deletion. Google may retain requests under its terms. Your meal and original photo stay on this phone.$once')
+                    : Text(
+                    'This photo will be sent to Google Cloud in the United States for an approximate food estimate. Photo metadata is removed before sending. Google may cache or retain requests under its service terms. The app keeps your meal and photo on this phone. You can continue with manual entry instead.$once'),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(context, false),
+                      child: const Text('Keep local')),
+                  FilledButton(
+                      onPressed: () => Navigator.pop(context, true),
+                      child: const Text('Send photo'))
+                ]));
+    if (approved != true) return false;
+    if (askOnce) {
+      try {
+        await widget.sendPhotos.write(true);
+      } catch (_) {
+        // A failed save still sends this photo and asks again next time.
+      }
+    }
+    return true;
+  }
+
   Future<void> _estimate() async {
     if (!mounted || _busy || _dirty || _meal.photoPath == null) return;
     if (_meal.attempt != null && widget.cloud is RecoveryCloud) {
@@ -1905,24 +1987,16 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
       _joinAnalysis(alreadyRunning);
       return;
     }
-    final approved = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-                title: const Text('Send this photo for analysis?'),
-                scrollable: true,
-                content: widget.cloud is RecoveryCloud
-                    ? const Text('Ravlo sends this photo without metadata to Google Cloud in the United States. You can close the app. If the upload fails, Ravlo may retry for 10 minutes. Your private estimate is available for 24 hours, then queued for deletion. Google may retain requests under its terms. Your meal and original photo stay on this phone.')
-                    : const Text(
-                    'This photo will be sent to Google Cloud in the United States for an approximate food estimate. Photo metadata is removed before sending. Google may cache or retain requests under its service terms. The app keeps your meal and photo on this phone. You can continue with manual entry instead.'),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(context, false),
-                      child: const Text('Keep local')),
-                  FilledButton(
-                      onPressed: () => Navigator.pop(context, true),
-                      child: const Text('Send photo'))
-                ]));
-    if (approved != true || !mounted) return;
+    if (_askingToSend) return;
+    _askingToSend = true;
+    final bool maySend;
+    try {
+      maySend = await _maySendPhoto();
+    } finally {
+      _askingToSend = false;
+    }
+    // The editor stays usable while the answer is read and saved.
+    if (!maySend || !mounted || _busy || _dirty || _deleted) return;
     FocusScope.of(context).unfocus();
     final claim = MealAnalysisOperations.claim(widget.store, _meal.id);
     if (!claim.isOwner) {
