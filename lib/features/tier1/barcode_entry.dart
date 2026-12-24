@@ -17,7 +17,8 @@ class BarcodeEntry extends StatefulWidget {
       this.meal,
       this.lookup,
       this.scan,
-      this.initialCode});
+      this.initialCode,
+      this.initialChoice});
   final Tier1MealStore store;
   final DateTime Function() now;
   final Tier1Meal? meal;
@@ -27,6 +28,10 @@ class BarcodeEntry extends StatefulWidget {
   /// A code found elsewhere (a meal photo's barcode): looked up at once, and
   /// its label saved onto [meal].
   final String? initialCode;
+
+  /// A shop product chosen elsewhere (Add food): its label is fetched through
+  /// [pick] at once, so only the serving remains to enter.
+  final ProductChoice? initialChoice;
   @override
   State<BarcodeEntry> createState() => _BarcodeEntryState();
 }
@@ -46,11 +51,22 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
   bool get _names => _lookup.searchesNames;
 
   /// Looking a code up, not editing a saved label's serving.
-  bool get _entry => widget.meal == null || widget.initialCode != null;
+  bool get _entry =>
+      widget.meal == null ||
+      widget.initialCode != null ||
+      widget.initialChoice != null;
 
   @override
   void initState() {
     super.initState();
+    if (widget.initialChoice != null) {
+      final choice = widget.initialChoice!;
+      code.text = choice.id;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) pick(choice);
+      });
+      return;
+    }
     if (widget.initialCode != null) {
       code.text = widget.initialCode!;
       WidgetsBinding.instance.addPostFrameCallback((_) {

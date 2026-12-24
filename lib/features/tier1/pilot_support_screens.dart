@@ -1154,13 +1154,19 @@ class _PilotLoadingScreenState extends State<PilotLoadingScreen>
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            'GETTING READY',
-                            style: TextStyle(
-                              fontFamily: 'GeistMono',
-                              fontSize: 10.5,
-                              letterSpacing: 1.7,
-                              color: text,
+                          Expanded(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                'GETTING READY',
+                                style: TextStyle(
+                                  fontFamily: 'GeistMono',
+                                  fontSize: 10.5,
+                                  letterSpacing: 1.7,
+                                  color: text,
+                                ),
+                              ),
                             ),
                           ),
                         ],
