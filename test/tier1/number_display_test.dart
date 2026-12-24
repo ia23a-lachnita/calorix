@@ -1,6 +1,7 @@
 import 'support/dashboard_navigation.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:calorix/features/tier1/local_meal.dart';
 import 'package:calorix/features/tier1/local_meal_store.dart';
@@ -83,6 +84,8 @@ class _Cloud extends Tier1Cloud {
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   testWidgets('meal detail shows stored calories and macro rows',
       (tester) async {
     final data = await store();

@@ -11,6 +11,16 @@ Tier1Meal food(Tier1Meal meal, int index, String? id) =>
 Map<dynamic, dynamic> overrides(Tier1Meal meal) =>
     (meal as dynamic).foodOverrides as Map;
 void main() {
+  test('a short name in any word order comes first', () {
+    for (final (query, id) in [
+      ('boiled egg', 'usda:173424'),
+      ('baked potato', 'usda:170093'),
+      ('raw tomato', 'usda:170457'),
+    ]) {
+      expect(searchManualFoods(query).first.id, id, reason: query);
+    }
+  });
+
   test(
       'frozen manual catalog contains exact records and immutable nutrient data',
       () {
@@ -41,6 +51,17 @@ void main() {
         contains('usda:168878'));
     expect(searchManualFoods('white nonexistentword'), isEmpty);
     expect(searchManualFoods('  ').length, 73);
+  });
+  test(
+      'short-name search matches each word and ranks prefix then contains then rest',
+      () {
+    List<String> ids(String query) =>
+        searchManualFoods(query).map((record) => record.id).toList();
+    expect(ids('boiled egg'), contains('usda:173424'));
+    expect(ids('egg boiled'), contains('usda:173424'));
+    expect(ids('fried egg'), contains('usda:173423'));
+    expect(ids('butter'), ['usda:173410', 'usda:172470', 'usda:168555']);
+    expect(ids(''), [for (final record in manualFoods) record.id]);
   });
   test(
       'food replacement preserves grams and original analysis and uses explicit per100',

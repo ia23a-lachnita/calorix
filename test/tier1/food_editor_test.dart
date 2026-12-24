@@ -103,8 +103,7 @@ Future<void> selectRice(WidgetTester t) async {
   await t.enterText(
       find.widgetWithText(TextField, 'Search foods'), 'rice white');
   await t.pumpAndSettle();
-  final choice =
-      find.text('Rice, white, long-grain, regular, enriched, cooked');
+  final choice = find.text('White rice');
   expect(choice, findsOneWidget);
   await t.tap(choice);
   await t.pumpAndSettle();

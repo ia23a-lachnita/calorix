@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/constants/app_constants.dart';
 
 /// The user's daily targets. The Today ring is drawn against these.
@@ -66,5 +68,46 @@ class Tier1TargetStore {
     final temp = File('${f.path}.tmp');
     await temp.writeAsString(jsonEncode(targets.toJson()), flush: true);
     await temp.rename(f.path);
+  }
+}
+
+/// Remembers whether new photos may be sent for an estimate without asking.
+class Tier1SendPhotosStore {
+  Tier1SendPhotosStore([Future<SharedPreferences>? preferences])
+      : _preferences = preferences ?? SharedPreferences.getInstance();
+
+  Tier1SendPhotosStore.withInstance(SharedPreferences preferences)
+      : _preferences = Future.value(preferences);
+
+  static const key = 'tier1.sendPhotos.v1';
+  final Future<SharedPreferences> _preferences;
+
+  /// Null: never decided, so Ravlo asks once. True: send. False: switched off
+  /// in Profile, so Ravlo asks for every photo.
+  Future<bool?> read() async {
+    try {
+      final preferences = await _preferences;
+      return preferences.getBool(key);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> write(bool value) async {
+    final preferences = await _preferences;
+    final previous = preferences.getBool(key);
+    try {
+      if (!await preferences.setBool(key, value)) {
+        throw StateError('Could not save the photo sending preference.');
+      }
+    } catch (_) {
+      // SharedPreferences updates its cache before the platform write. Restore
+      // the previous value so a failed save is not mistaken for a saved one.
+      unawaited((previous == null
+              ? preferences.remove(key)
+              : preferences.setBool(key, previous))
+          .catchError((_) => false));
+      rethrow;
+    }
   }
 }

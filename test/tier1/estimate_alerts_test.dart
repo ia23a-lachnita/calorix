@@ -8,6 +8,7 @@ import 'package:calorix/features/tier1/meal_export.dart';
 import 'package:calorix/features/tier1/estimate_recovery.dart';
 import 'package:calorix/features/tier1/pilot_support_screens.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:calorix/features/tier1/tier1_app.dart';
 import 'package:calorix/features/tier1/local_meal_store.dart';
@@ -229,6 +230,8 @@ Future<void> _visible(WidgetTester t, Finder f) async {
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   final attempt = PhotoAttempt.create('uid', portionDate, 1);
   final pending = Tier1Meal(
           id: 'meal',

@@ -247,7 +247,8 @@ void main() {
     expect(find.textContaining('Sign-in is not available'), findsOneWidget);
     await tester.tap(find.text('Continue locally'));
     await tester.pumpAndSettle();
-    expect(find.text('Local profile'), findsOneWidget);
+    expect(find.text('Continue locally'), findsNothing);
+    expect(find.text('Account options'), findsOneWidget);
   });
   testWidgets('profile metrics summarize local meals and corrections',
       (tester) async {

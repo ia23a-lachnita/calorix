@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'food_photos.dart';
 import 'manual_nutrient_catalog_data.dart';
 
 // Explicit local selections only; automatic inference keeps its original catalog.
@@ -67,11 +68,32 @@ String _normalize(String value) {
   return result.replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
 }
 
+FoodPhoto? foodPhotoFor(ManualFoodRecord record) => foodPhotos[record.id];
+
+String foodShortName(ManualFoodRecord record) =>
+    foodPhotoFor(record)?.name ?? record.description;
+
 List<ManualFoodRecord> searchManualFoods(String query) {
-  final tokens =
-      _normalize(query).split(' ').where((t) => t.isNotEmpty).toList();
-  return List.unmodifiable(_records.where((record) {
-    final text = _normalize('${record.description} ${record.preparation}');
-    return tokens.every(text.contains);
-  }));
+  final normalizedQuery = _normalize(query);
+  if (normalizedQuery.isEmpty) return List.unmodifiable(_records);
+  final tokens = normalizedQuery.split(' ');
+  final starts = <ManualFoodRecord>[];
+  final contains = <ManualFoodRecord>[];
+  final rest = <ManualFoodRecord>[];
+  for (final record in _records) {
+    final shortName = _normalize(foodShortName(record));
+    final usdaText = _normalize('${record.description} ${record.preparation}');
+    final matches = tokens.every(
+      (token) => shortName.contains(token) || usdaText.contains(token),
+    );
+    if (!matches) continue;
+    if (shortName.startsWith(normalizedQuery)) {
+      starts.add(record);
+    } else if (tokens.every(shortName.contains)) {
+      contains.add(record);
+    } else {
+      rest.add(record);
+    }
+  }
+  return List.unmodifiable([...starts, ...contains, ...rest]);
 }
