@@ -163,7 +163,14 @@ void main() {
   setUpAll(() {
     jpeg = File('assets/images/coffee-oatmeal.jpg').readAsBytesSync();
   });
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    // Every test keeps its photo at the same path. An image still loading when
+    // a test ends would never finish for the next one.
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
+  });
 
   testWidgets(
       'valid JPEG capture reaches a saved editor without cloud dispatch',
@@ -409,14 +416,21 @@ void main() {
   testWidgets(
       'leaving the fresh editor before its offer callback cannot put consent on History',
       (t) async {
-    final store = _PhotoStore(), camera = _PhotoCamera(jpeg), cloud = _Cloud();
+    // A real photo, so the editor waits for the slide before it asks.
+    final store = _PhotoStore(retainedPath: 'assets/images/coffee-oatmeal.jpg'),
+        camera = _PhotoCamera(jpeg),
+        cloud = _Cloud();
     await _start(t, store, camera, cloud: cloud);
     final navigator = t.state<NavigatorState>(find.byType(Navigator).first);
-    store.onFirstPhotoSaved = () => t.binding.addPostFrameCallback((_) {
-          if (navigator.canPop()) navigator.pop();
-        });
     await _take(t, store);
+    // Leave while the editor is still sliding in, before it can ask.
+    await _until(t, navigator.canPop);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 100));
+    expect(find.text('Send this photo for analysis?'), findsNothing);
+    navigator.pop();
     await t.pumpAndSettle();
+    expect(navigator.canPop(), isFalse);
     expect(find.text('Send this photo for analysis?'), findsNothing);
     expect(cloud.calls, 0);
     expect(store.records.single.cloudConsent, false);
