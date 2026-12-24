@@ -1,4 +1,15 @@
-# Placeholder App — Known Issues
+# Ravlo — Known Issues
+
+## Current app (`lib/features/tier1`), 2026-12-24
+
+- Accuracy on real food is unmeasured: 0 of 30 weighed meals. Repeated estimates of one photo differ by up to about 60 kcal.
+- Food search covers 73 built-in foods and shows text only. Photos and short names are in progress.
+- Battery Saver can delay the "Estimate not finished" reminder by up to about 8 minutes.
+- That reminder does not survive a restart of the phone. The meal still settles when Ravlo opens.
+
+## Earlier app (May 2026)
+
+The entries below describe the earlier Firestore-based screens and were not rechecked.
 
 ## OPEN
 

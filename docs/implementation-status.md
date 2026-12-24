@@ -1,3 +1,21 @@
+## Alert with meal and calories, waiting screen — 2026-12-24
+
+**Verified on the Samsung** with the [signed build](https://github.com/ia23a-lachnita/calorix/actions/runs/51588434186) of `adcfcb8` (`ff0f0146…`), the bundled bowl and the app killed after Send.
+
+- The alert reads "538 kcal · Teriyaki Chicken with White Rice and Steamed Broccoli". The first version (`c8d78c3`) put the name first, and the collapsed alert cut off the calories. Tapping the alert opened the meal.
+- While a photo is estimated the screen says "You can close the app". It promises an alert only when alerts are on and allowed. The placeholder card shows no invented numbers.
+- Profile shows the saved targets in the Goals & macros row.
+
+**Server.** Only `recoverTier1Meal` was deployed, from `c8d78c3`, as revision `recovertier1meal-00004-xex`. The ready message now carries the meal name and rounded calories through Firebase Cloud Messaging. An unauthenticated call returned 401. Older apps ignore the new fields.
+
+**Observation.** Four estimates of the same bundled photo on 23 and 24 December gave 600, 599, 580 and 538 kcal. No weighed reference exists for it.
+
+**Owner decisions, 2026-12-24.** The Scan tab stays flat; the raised button in the mockups is outdated because it duplicates the shutter. Ravlo asks once before sending photos and remembers the answer. Food search gets a photo and a short name for each food.
+
+### Editing attempts
+
+2026-12-23 · subq-savant-1.5 through the Codex tool · Alert text in 21 min with an accurate report; the host fixed one missed case (calories from the background job). Waiting screen in 10 min: the worker repeated one progress line without running tests, and the code did not compile until the host moved one field.
+
 ## Goals, History and three editor fixes — 2026-12-23
 
 **Goals and History** (`952c7ac`, [signed build](https://github.com/ia23a-lachnita/calorix/actions/runs/51298065433), `5ea96ece…`). History shows the calorie target in its chart, a ring with the real percentage per day and protein, carbs and fat per day. Goals shows how the target calories split between the macros. Both were opened on the Samsung with no meals stored; filled states were checked in renders and widget tests only. Weight, body goal, maintenance calories and streak from the mockups are left out because the app has no such data.
