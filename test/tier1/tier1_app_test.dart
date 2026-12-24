@@ -41,16 +41,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Add food'), findsOneWidget);
     expect(find.text('CAMERA-FREE LOGGING'), findsOneWidget);
-    expect(
-        find.text(
-            'Chicken, broilers or fryers, breast, meat only, cooked, roasted'),
-        findsOneWidget);
+    expect(find.text('Chicken breast'), findsOneWidget);
     final search = find.byKey(const ValueKey('manual-food-search'));
     expect(search, findsOneWidget);
     await tester.enterText(search, 'white rice');
     await tester.pumpAndSettle();
-    await tester
-        .tap(find.text('Rice, white, long-grain, regular, enriched, cooked'));
+    await tester.tap(find.text('White rice'));
     await tester.pumpAndSettle();
     expect(find.text('Add food'), findsNothing);
     expect(find.widgetWithText(TextFormField, 'Meal name'), findsOneWidget);
@@ -73,7 +69,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(search, 'olive oil');
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Oil, olive, salad or cooking'));
+    await tester.tap(find.text('Olive oil'));
     await tester.pumpAndSettle();
     expect(
         tester
@@ -120,8 +116,7 @@ void main() {
     final search = find.byKey(const ValueKey('manual-food-search'));
     await tester.enterText(search, 'white rice');
     await tester.pumpAndSettle();
-    await tester
-        .tap(find.text('Rice, white, long-grain, regular, enriched, cooked'));
+    await tester.tap(find.text('White rice'));
     await tester.pumpAndSettle();
     expect(
         tester

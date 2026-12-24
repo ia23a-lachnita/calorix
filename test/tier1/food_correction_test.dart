@@ -43,6 +43,17 @@ void main() {
     expect(searchManualFoods('  ').length, 73);
   });
   test(
+      'short-name search matches each word and ranks prefix then contains then rest',
+      () {
+    List<String> ids(String query) =>
+        searchManualFoods(query).map((record) => record.id).toList();
+    expect(ids('boiled egg'), contains('usda:173424'));
+    expect(ids('egg boiled'), contains('usda:173424'));
+    expect(ids('fried egg'), contains('usda:173423'));
+    expect(ids('butter'), ['usda:173410', 'usda:172470', 'usda:168555']);
+    expect(ids(''), [for (final record in manualFoods) record.id]);
+  });
+  test(
       'food replacement preserves grams and original analysis and uses explicit per100',
       () {
     final original = portionMeal().confirmConsumption(.5);

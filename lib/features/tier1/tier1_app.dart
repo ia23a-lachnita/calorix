@@ -31,6 +31,7 @@ import 'portion_input_dialog.dart';
 import 'motion.dart';
 import 'tab_motion.dart';
 import 'food_selection_dialog.dart';
+import 'food_picture_grid.dart';
 import 'local_meal_store.dart';
 import 'targets.dart';
 import 'tier1_cloud.dart';
@@ -2836,29 +2837,13 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
           Expanded(
             child: records.isEmpty
                 ? const Center(child: Text('No matching foods'))
-                : ListView.separated(
+                : FoodPictureGrid(
+                    records: records,
+                    enabled: !_busy,
+                    onSelected: _selectManualFood,
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                    itemCount: records.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 8),
-                    itemBuilder: (context, index) {
-                      final food = records[index];
-                      final kcal = _displayNutrient(food.per100['kcal']);
-                      return Container(
-                        decoration: BoxDecoration(
-                            color: scheme.surface,
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(color: scheme.outlineVariant)),
-                        child: ListTile(
-                          minVerticalPadding: 10,
-                          title: Text(food.description),
-                          subtitle: Text('$kcal kcal / 100 g'),
-                          trailing: const Icon(Icons.add_circle_outline),
-                          onTap: _busy ? null : () => _selectManualFood(food),
-                        ),
-                      );
-                    },
                   ),
           ),
           Padding(

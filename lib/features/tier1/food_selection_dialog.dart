@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'food_picture_grid.dart';
 import 'manual_nutrient_catalog.dart';
 
 class ManualFoodSelection {
@@ -44,6 +47,7 @@ class _FoodSelectionDialogState extends State<FoodSelectionDialog> {
     final selected = _selected == null ? null : manualFood(_selected!);
     return AlertDialog(
         scrollable: true,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
         title: const Text('Change food'),
         content: SizedBox(
             width: 420,
@@ -65,27 +69,18 @@ class _FoodSelectionDialogState extends State<FoodSelectionDialog> {
                       onChanged: (_) => setState(() {}),
                       decoration:
                           const InputDecoration(labelText: 'Search foods')),
+                  const SizedBox(height: 12),
                   SizedBox(
-                      height: 260,
+                      height:
+                          math.max(260, MediaQuery.sizeOf(context).height / 2),
                       child: records.isEmpty
                           ? const Center(child: Text('No matching records'))
-                          : ListView.builder(
-                              itemCount: records.length,
-                              itemBuilder: (_, index) {
-                                final record = records[index];
-                                return ListTile(
-                                    dense: true,
-                                    contentPadding: EdgeInsets.zero,
-                                    selected: _selected == record.id,
-                                    leading: Icon(_selected == record.id
-                                        ? Icons.check_circle
-                                        : Icons.circle_outlined),
-                                    title: Text(record.description),
-                                    subtitle: Text(
-                                        '${record.preparation} · ${record.per100['kcal']!.round()} kcal / 100 g'),
-                                    onTap: () =>
-                                        setState(() => _selected = record.id));
-                              })),
+                          : FoodPictureGrid(
+                              records: records,
+                              selectedId: _selected,
+                              onSelected: (record) =>
+                                  setState(() => _selected = record.id),
+                            )),
                   const SizedBox(height: 8),
                   Text(
                       'A short built-in list. If your food is missing, use Edit totals instead.',
@@ -95,7 +90,8 @@ class _FoodSelectionDialogState extends State<FoodSelectionDialog> {
                       icon: const Icon(Icons.restore, size: 18),
                       label: const Text('Use predicted food')),
                   if (selected != null) ...[
-                    Text('Selected: ${selected.description}'),
+                    Text(
+                        'Selected: ${foodShortName(selected)} — ${selected.description}'),
                     Text(
                         'Per 100 g: ${selected.per100['kcal']} kcal · protein ${selected.per100['proteinG']} g · carbs ${selected.per100['carbsG']} g · fat ${selected.per100['fatG']} g'),
                     Text('USDA SR Legacy · ${selected.id}'),

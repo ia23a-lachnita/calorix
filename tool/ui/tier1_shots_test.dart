@@ -208,8 +208,14 @@ Future<void> tapCentred(WidgetTester tester, Finder target) async {
 
 void main() {
   // This file only runs under flutter_test.
-  // ignore: invalid_use_of_visible_for_testing_member
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() {
+    // ignore: invalid_use_of_visible_for_testing_member
+    SharedPreferences.setMockInitialValues({});
+    // An image still loading when a test ends never finishes for the next one.
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
+  });
 
   // A missed tap would silently save a picture of the wrong screen.
   WidgetController.hitTestWarningShouldBeFatal = true;
@@ -238,9 +244,20 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    Future<void> shot(WidgetTester tester, String name) => expectLater(
-        find.byType(MaterialApp),
-        matchesGoldenFile('$outputDirectory/$name-$mode.png'));
+    Future<void> shot(WidgetTester tester, String name) async {
+      // Bundled photos load outside the test clock; wait for the visible ones.
+      final photos = find.byWidgetPredicate((w) =>
+          w is Image &&
+          w.image is ResizeImage &&
+          (w.image as ResizeImage).imageProvider is AssetImage);
+      await tester.runAsync(() => Future.wait([
+            for (final photo in photos.evaluate())
+              precacheImage((photo.widget as Image).image, photo)
+          ]));
+      await tester.pump();
+      await expectLater(find.byType(MaterialApp),
+          matchesGoldenFile('$outputDirectory/$name-$mode.png'));
+    }
 
     testWidgets('home, no meals ($mode)', (tester) async {
       await boot(tester, _MemoryStore());

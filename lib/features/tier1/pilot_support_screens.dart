@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import '../../core/theme/app_colors.dart';
 import 'estimate_alerts.dart';
 import 'local_meal.dart';
+import 'manual_nutrient_catalog.dart';
 import 'targets.dart';
 
 /// Local-pilot companion to the handoff's AI screen. No model is invoked here.
@@ -431,7 +432,88 @@ class PilotProfileScreen extends StatelessWidget {
                 ),
               ),
             ),
+            const SizedBox(height: 10),
+            _Card(
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text(
+                  'Food photo credits',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: const Text(
+                  'Sources and licences for built-in food photos',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const FoodPhotoCreditsScreen(),
+                  ),
+                ),
+              ),
+            ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class FoodPhotoCreditsScreen extends StatelessWidget {
+  const FoodPhotoCreditsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Food photo credits')),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Food photos are from Wikimedia Commons. Each photo has been cropped.',
+              ),
+              const SizedBox(height: 12),
+              for (final record in manualFoods)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: _Card(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          foodShortName(record),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (foodPhotoFor(record) case final photo?) ...[
+                          const SizedBox(height: 6),
+                          Text(photo.title),
+                          Text(
+                            photo.creator,
+                            style: theme.textTheme.bodySmall,
+                          ),
+                          Text(
+                            '${photo.license}, cropped',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                          SelectableText(
+                            photo.licenseUrl.isEmpty
+                                ? photo.page
+                                : '${photo.page}\n${photo.licenseUrl}',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
