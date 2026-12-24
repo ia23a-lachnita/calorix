@@ -7,12 +7,14 @@
 //
 // Output: tool/ui/shots/<state>-<light|dark>.png at 360x800 logical, 2x,
 // or tool/ui/shots/402/ at 402x874 logical, 2x.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:calorix/core/time/clock.dart';
 import 'package:calorix/features/tier1/local_meal.dart';
 import 'package:calorix/features/tier1/local_meal_store.dart';
 import 'package:calorix/features/tier1/tier1_app.dart';
+import 'package:calorix/features/tier1/tier1_cloud.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,6 +29,12 @@ class _FixedClock implements Clock {
   tz.TZDateTime nowTZ() => tz.TZDateTime.from(now(), tz.UTC);
 }
 
+class _WaitingCloud implements Tier1Cloud {
+  @override
+  Future<Map<String, dynamic>> analyze(String path, {required bool consent}) =>
+      Completer<Map<String, dynamic>>().future;
+}
+
 class _MemoryStore extends Tier1MealStore {
   _MemoryStore() : super(Directory('.'));
   final List<Tier1Meal> records = [];
@@ -36,6 +44,15 @@ class _MemoryStore extends Tier1MealStore {
   Future<void> save(Tier1Meal meal) async {
     records.removeWhere((m) => m.id == meal.id);
     records.add(meal.withRevision(meal.revision + 1));
+  }
+
+  @override
+  Future<bool> replaceIfRevision(Tier1Meal meal, int revision) async {
+    final index = records.indexWhere(
+        (m) => m.id == meal.id && m.revision == revision);
+    if (index < 0) return false;
+    records[index] = meal.withRevision(revision + 1);
+    return true;
   }
 }
 
@@ -200,7 +217,8 @@ void main() {
   for (final brightness in Brightness.values) {
     final mode = brightness.name;
 
-    Future<void> boot(WidgetTester tester, Tier1MealStore store) async {
+    Future<void> boot(WidgetTester tester, Tier1MealStore store,
+        {Tier1Cloud? cloud}) async {
       tester.view.physicalSize = Size(width * 2, height * 2);
       tester.view.devicePixelRatio = 2;
       tester.platformDispatcher.platformBrightnessTestValue = brightness;
@@ -209,6 +227,7 @@ void main() {
       await tester.pumpWidget(Tier1App(
           store: store,
           camera: FakeCameraService(),
+          cloud: cloud,
           // fixed, so the Today and Yesterday headers do not depend on the run date
           clock: _FixedClock()));
       await tester.pumpAndSettle();
@@ -282,6 +301,33 @@ void main() {
       await tapCentred(tester, find.byTooltip('Edit totals'));
       await tester.pumpAndSettle();
       await shot(tester, '09-edit-totals');
+    });
+
+    testWidgets('estimate in progress ($mode)', (tester) async {
+      final store = _MemoryStore();
+      await store.save(Tier1Meal(
+          id: 'w',
+          capturedAt: DateTime(2026, 11, 14, 12, 30),
+          name: 'New meal',
+          photoPath: 'assets/images/chicken_rice_bowl_square.jpg',
+          source: 'photo'));
+      await boot(tester, store, cloud: _WaitingCloud());
+      await tester.tap(find.text('History'));
+      await tester.pumpAndSettle();
+      await tapCentred(tester, find.text('New meal'));
+      await tester.pumpAndSettle();
+      await tapCentred(tester, find.text('Estimate photo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Send photo'));
+      await tester.pump();
+      for (var i = 0; i < 6; i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 400)));
+        await tester.pump(const Duration(milliseconds: 150));
+      }
+      expect(find.text('You can close the app'), findsOneWidget);
+      expect(find.byTooltip('Back').hitTestable(), findsOneWidget);
+      await shot(tester, '21-estimate-in-progress');
     });
 
     testWidgets('photo kept on the phone, no estimate ($mode)', (tester) async {

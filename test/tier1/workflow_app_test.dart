@@ -318,18 +318,34 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Send photo'));
     await t.pump();
-    expect(find.text('Analyzing your photo'), findsOneWidget);
-    expect(find.textContaining('remains saved on this device'), findsOneWidget);
-    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.text('You can close the app'), findsOneWidget);
     expect(
-        t
-            .widget<LinearProgressIndicator>(
-                find.byType(LinearProgressIndicator))
-            .value,
-        isNull);
+        find.text('Your estimate will be here when you come back.'),
+        findsOneWidget);
+    expect(find.text("We'll alert you when your estimate is ready."),
+        findsNothing);
+    expect(find.text('ANALYZING IN CLOUD'), findsOneWidget);
+    expect(find.text('PROTEIN'), findsOneWidget);
+    expect(find.text('CARBS'), findsOneWidget);
+    expect(find.text('FAT'), findsOneWidget);
+    expect(find.textContaining('remains saved on this device'), findsNothing);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
     expect(find.textContaining('EST.'), findsNothing);
     expect(find.textContaining('%'), findsNothing);
+    expect(find.textContaining('3 / 4'), findsNothing);
     expect(find.byType(Image), findsWidgets);
+    final status = find.byWidgetPredicate((widget) =>
+        widget is Semantics &&
+        (widget.properties.label?.startsWith('Analyzing your photo.') ??
+            false) &&
+        (widget.properties.label?.contains('You can close the app.') ??
+            false) &&
+        (widget.properties.label?.contains(
+                'Your estimate will be here when you come back.') ??
+            false) &&
+        (widget.properties.label?.contains('remains saved on this device') ??
+            false));
+    expect(status, findsOneWidget);
     expect(cloud.calls, 1);
     const ref = '268ba27c-b44a-41c5-aa8f-8c8f7ffaa7be';
     cloud.response.completeError(FirebaseFunctionsException(
@@ -506,12 +522,18 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Send photo'));
     await t.pump();
-    expect(find.text('Analyzing your photo'), findsOneWidget);
+    expect(find.text('You can close the app'), findsOneWidget);
     expect(find.text('Waiting for the estimate'), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsNothing);
+    // Let the consent dialog close; nothing may keep moving after that.
+    await t.pump(const Duration(seconds: 1));
+    await t.pump();
+    expect(t.binding.hasScheduledFrame, isFalse);
     final status = find.byWidgetPredicate((widget) =>
         widget is Semantics &&
         (widget.properties.label?.startsWith('Analyzing your photo.') ??
+            false) &&
+        (widget.properties.label?.contains('You can close the app.') ??
             false) &&
         (widget.properties.label?.contains('remains saved on this device') ??
             false) &&
@@ -562,33 +584,44 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  for (final reduceMotion in [false, true]) {
-    testWidgets(
-        'pending analysis remains usable at large text (reduced motion: $reduceMotion)',
-        (t) async {
-      t.platformDispatcher.textScaleFactorTestValue = 2;
-      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
-      if (reduceMotion) {
-        t.platformDispatcher.accessibilityFeaturesTestValue =
-            const FakeAccessibilityFeatures(disableAnimations: true);
-        addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
-      }
-      final store = _Store(), sink = _Sink(), cloud = _Cloud();
-      await _open(t, store, sink, () => 0, cloud: cloud);
-      await visible(t, find.text('Estimate photo'));
-      await t.tap(find.text('Estimate photo'));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Send photo'));
-      await t.pump();
-      expect(find.text('Analyzing your photo'), findsOneWidget);
-      expect(find.byTooltip('Back').hitTestable(), findsOneWidget);
-      expect(find.byTooltip('Export meal'), findsOneWidget);
-      expect(find.byTooltip('Delete meal'), findsOneWidget);
-      expect(t.takeException(), isNull);
-      cloud.response.completeError(FirebaseFunctionsException(
-          code: 'unavailable', message: 'synthetic service failure'));
-      await t.pumpAndSettle();
-    });
+  for (final brightness in Brightness.values) {
+    for (final reduceMotion in [false, true]) {
+      testWidgets(
+          'pending analysis remains usable at 360x640 and large text (${brightness.name}, reduced motion: $reduceMotion)',
+          (t) async {
+        t.view.physicalSize = const Size(720, 1280);
+        t.view.devicePixelRatio = 2;
+        addTearDown(t.view.reset);
+        t.platformDispatcher.platformBrightnessTestValue = brightness;
+        addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
+        t.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+        if (reduceMotion) {
+          t.platformDispatcher.accessibilityFeaturesTestValue =
+              const FakeAccessibilityFeatures(disableAnimations: true);
+          addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+        }
+        final store = _Store(), sink = _Sink(), cloud = _Cloud();
+        await _open(t, store, sink, () => 0, cloud: cloud);
+        await visible(t, find.text('Estimate photo'));
+        await t.tap(find.text('Estimate photo'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('Send photo'));
+        await t.pump();
+        expect(find.text('You can close the app'), findsOneWidget);
+        expect(find.text('ANALYZING IN CLOUD'), findsOneWidget);
+        if (reduceMotion) {
+          expect(find.text('Waiting for the estimate'), findsOneWidget);
+        }
+        expect(find.byTooltip('Back').hitTestable(), findsOneWidget);
+        expect(find.byTooltip('Export meal'), findsOneWidget);
+        expect(find.byTooltip('Delete meal'), findsOneWidget);
+        expect(t.takeException(), isNull);
+        cloud.response.completeError(FirebaseFunctionsException(
+            code: 'unavailable', message: 'synthetic service failure'));
+        await t.pumpAndSettle();
+      });
+    }
   }
 
   testWidgets(
@@ -658,7 +691,7 @@ void main() {
     await t.pumpAndSettle();
     await _reopenFromHistory(t, 'Portion meal');
 
-    expect(find.text('Analyzing your photo'), findsOneWidget);
+    expect(find.text('ANALYZING IN CLOUD'), findsOneWidget);
     expect(cloud.calls, 1);
     expect(store.records.single.revision, consentRevision);
     cloud.response.complete(portionAnalysis());

@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import '../../core/theme/app_colors.dart';
 import 'estimate_alerts.dart';
 import 'local_meal.dart';
+import 'targets.dart';
 
 /// Local-pilot companion to the handoff's AI screen. No model is invoked here.
 class PilotAiScreen extends StatelessWidget {
@@ -215,12 +216,14 @@ class PilotProfileScreen extends StatelessWidget {
     this.onGoals,
     this.alerts,
     this.meals = const [],
+    this.targets = Tier1Targets.defaults,
   });
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode> onThemeChanged;
   final VoidCallback? onGoals;
   final EstimateAlerts? alerts;
   final List<Tier1Meal> meals;
+  final Tier1Targets targets;
 
   @override
   Widget build(BuildContext context) {
@@ -340,6 +343,14 @@ class PilotProfileScreen extends StatelessWidget {
                   title: const Text(
                     'Goals & macros',
                     style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: Semantics(
+                    excludeSemantics: true,
+                    label:
+                        '${targets.kcal} kilocalories, ${targets.proteinG} grams protein, ${targets.carbsG} grams carbs, ${targets.fatG} grams fat',
+                    child: Text(
+                      '${targets.kcal} kcal · ${targets.proteinG}P / ${targets.carbsG}C / ${targets.fatG}F',
+                    ),
                   ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: onGoals,

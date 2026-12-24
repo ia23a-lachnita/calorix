@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:calorix/features/tier1/local_meal.dart';
 import 'package:calorix/features/tier1/pilot_support_screens.dart';
+import 'package:calorix/features/tier1/targets.dart';
 
 void main() {
   testWidgets('AI actions open local history and scan', (tester) async {
@@ -51,6 +52,26 @@ void main() {
     expect(find.textContaining('sync'), findsOneWidget);
     await tester.tap(find.text('Dark'));
     expect(selected, ThemeMode.dark);
+  });
+  testWidgets('profile shows saved target summary with full spoken words',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(MaterialApp(
+        home: PilotProfileScreen(
+            themeMode: ThemeMode.system,
+            onThemeChanged: (_) {},
+            onGoals: () {},
+            targets: const Tier1Targets(
+                kcal: 2400, proteinG: 170, carbsG: 250, fatG: 70))));
+    await tester.scrollUntilVisible(
+        find.text('2400 kcal · 170P / 250C / 70F'), 200,
+        scrollable: find.byType(Scrollable).first);
+    expect(find.text('2400 kcal · 170P / 250C / 70F'), findsOneWidget);
+    expect(
+        find.bySemanticsLabel(RegExp(
+            '2400 kilocalories, 170 grams protein, 250 grams carbs, 70 grams fat')),
+        findsWidgets);
+    semantics.dispose();
   });
   testWidgets('permission explanation continues without requesting permission',
       (tester) async {

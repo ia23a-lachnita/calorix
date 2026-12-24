@@ -61,7 +61,7 @@ class _ColdCloud implements RecoveryCloud {
 
 class _Device implements AlertDevice {
   bool optedIn = false, permission = false, unavailable = false;
-  bool failAlert = false, failReminder = false;
+  bool failRead = false, failAlert = false, failReminder = false;
   int requests = 0, tokens = 0, cancellations = 0;
   void Function(String)? tap;
   String? launch;
@@ -70,7 +70,10 @@ class _Device implements AlertDevice {
   final pending = <int>{};
   final shown = <int>{};
   @override
-  Future<bool> read() async => optedIn;
+  Future<bool> read() async {
+    if (failRead) throw StateError('read unavailable');
+    return optedIn;
+  }
   @override
   Future<void> write(bool value) async {
     optedIn = value;
@@ -305,7 +308,7 @@ void main() {
         }, _Saved(saved), device),
         isTrue);
     expect(device.title, 'Estimate ready');
-    expect(device.body, 'Chicken rice bowl · 620 kcal');
+    expect(device.body, '620 kcal · Chicken rice bowl');
     expect(device.id, attempt.id);
   });
 
@@ -320,7 +323,7 @@ void main() {
           'kcal': '620',
         }, _Saved(saved), device),
         isTrue);
-    expect(device.body, 'Portion meal · 428 kcal');
+    expect(device.body, '428 kcal · Portion meal');
   });
 
   test('ready alert uses a valid message name and kcal without a saved estimate',
@@ -335,7 +338,7 @@ void main() {
         }, _Saved(pending), device),
         isTrue);
     expect(device.title, 'Estimate ready');
-    expect(device.body, 'Chicken rice bowl · 620 kcal');
+    expect(device.body, '620 kcal · Chicken rice bowl');
     expect(device.id, attempt.id);
   });
 
@@ -382,8 +385,8 @@ void main() {
 
   test('ready alert rounds the exact kcal from the background job', () async {
     for (final (kcal, body) in [
-      (427.50000000000006, 'Portion meal · 428 kcal'),
-      (0.0, 'Portion meal · 0 kcal'),
+      (427.50000000000006, '428 kcal · Portion meal'),
+      (0.0, '0 kcal · Portion meal'),
       (-3.0, 'Portion meal'),
       (double.nan, 'Portion meal'),
     ]) {
@@ -402,9 +405,9 @@ void main() {
 
   test('ready alert shortens a long name without splitting a character', () {
     expect(estimateReadyBody(name: 'a' * 200, kcal: '620'),
-        '${'a' * 80} · 620 kcal');
+        '620 kcal · ${'a' * 80}');
     expect(estimateReadyBody(name: '${'a' * 79}🍚b', kcal: '620'),
-        '${'a' * 79}🍚 · 620 kcal');
+        '620 kcal · ${'a' * 79}🍚');
   });
 
   test('ready alert keeps an 80-character name', () async {
@@ -418,7 +421,7 @@ void main() {
           'kcal': '620',
         }, _Saved(pending), device),
         isTrue);
-    expect(device.body, '$name · 620 kcal');
+    expect(device.body, '620 kcal · $name');
   });
 
   test('failed alert ignores ready details and keeps its text', () async {
@@ -936,6 +939,62 @@ void main() {
       }
     });
   }
+
+  testWidgets('pending analysis reflects alert availability and refreshes on resume',
+      (t) async {
+    final device = _Device()
+      ..optedIn = true
+      ..permission = true;
+    final store = _MemoryStore(portionMeal(photo: true));
+    final cloud = _StatusCloud();
+    await t.pumpWidget(Tier1App(
+        store: store,
+        camera: FakeCameraService(),
+        cloud: cloud,
+        alerts: EstimateAlerts(device),
+        clock: FakeClock(tz.TZDateTime.utc(2026, 11, 8, 12))));
+    await t.pumpAndSettle();
+    await t.tap(find.text('History'));
+    await t.pumpAndSettle();
+    await openSavedMeal(t, 'Portion meal');
+    await t.pumpAndSettle();
+    await _visible(t, find.text('Estimate photo'));
+    await t.tap(find.text('Estimate photo'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Send photo'));
+    await t.pump();
+    expect(find.text("We'll alert you when your estimate is ready."),
+        findsOneWidget);
+
+    device.permission = false;
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pump();
+    await t.pump();
+    expect(find.text('Your estimate will be here when you come back.'),
+        findsOneWidget);
+    expect(find.text("We'll alert you when your estimate is ready."), findsNothing);
+
+    device.permission = true;
+    device.failRead = true;
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pump();
+    await t.pump();
+    expect(find.text('Your estimate will be here when you come back.'),
+        findsOneWidget);
+
+    device.failRead = false;
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pump();
+    await t.pump();
+    expect(find.text("We'll alert you when your estimate is ready."),
+        findsOneWidget);
+
+    cloud.response.completeError(Exception('stop pending'));
+    await t.pumpAndSettle();
+  });
 
   testWidgets('Profile shows permission help only after explicit opt-in fails',
       (tester) async {

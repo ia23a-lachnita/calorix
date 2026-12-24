@@ -272,6 +272,36 @@ void main() {
     expect(find.text('2'), findsOneWidget);
     expect(find.text('1'), findsNWidgets(2));
   });
+  testWidgets('profile target summary updates after goals are edited',
+      (tester) async {
+    await tester
+        .pumpWidget(Tier1App(store: _Store(), camera: FakeCameraService()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('2400 kcal · 170P / 250C / 70F'), findsOneWidget);
+
+    await tester.tap(find.text('Goals & macros'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Adjust'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.widgetWithText(TextFormField, 'Calories (kcal)'), '2000');
+    await tester.enterText(
+        find.widgetWithText(TextFormField, 'Protein (g)'), '140');
+    await tester.enterText(
+        find.widgetWithText(TextFormField, 'Carbs (g)'), '180');
+    await tester.enterText(
+        find.widgetWithText(TextFormField, 'Fat (g)'), '60');
+    await tester.ensureVisible(find.text('Save targets'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save targets'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('2000 kcal · 140P / 180C / 60F'), findsOneWidget);
+  });
   testWidgets('profile goals opens the real target editor', (tester) async {
     await tester
         .pumpWidget(Tier1App(store: _Store(), camera: FakeCameraService()));

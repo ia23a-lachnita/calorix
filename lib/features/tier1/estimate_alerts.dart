@@ -25,13 +25,14 @@ const estimateReminderDelay = Duration(minutes: 10, seconds: 30);
 const _settings = InitializationSettings(
   android: AndroidInitializationSettings('ic_estimate'),
 );
-const _details = NotificationDetails(
-  android: AndroidNotificationDetails(_channel, _channelName,
-      visibility: NotificationVisibility.private,
-      importance: Importance.high,
-      priority: Priority.high,
-      onlyAlertOnce: true),
-);
+NotificationDetails _details(String body) => NotificationDetails(
+      android: AndroidNotificationDetails(_channel, _channelName,
+          visibility: NotificationVisibility.private,
+          importance: Importance.high,
+          priority: Priority.high,
+          styleInformation: BigTextStyleInformation(body),
+          onlyAlertOnce: true),
+    );
 
 int estimateAlertNotificationId(String attemptId) =>
     int.parse(attemptId.substring(0, 8), radix: 16) & 0x7fffffff;
@@ -85,13 +86,14 @@ String? _validAlertKcal(Object? value) {
   return text is String && _alertKcalDigits.hasMatch(text) ? text : null;
 }
 
-/// Body for a ready alert. A valid name with a valid whole kcal becomes
-/// "name · kcal kcal". Shared by the push handler and the background job.
+/// Body for a ready alert, shared by the push handler and the background job.
+/// The calories come first: a collapsed alert shows one line and real meal
+/// names are longer than that.
 String estimateReadyBody({Object? name, Object? kcal}) {
   final validName = _validAlertName(name);
   if (validName == null) return _readyBody;
   final validKcal = _validAlertKcal(kcal);
-  return validKcal == null ? validName : '$validName · $validKcal kcal';
+  return validKcal == null ? validName : '$validKcal kcal · $validName';
 }
 
 Tier1Meal? alertMeal(List<Tier1Meal> meals, String id) {
@@ -324,7 +326,7 @@ class _AndroidAlerts implements AlertDevice, EstimateAlertDisplayDevice {
       title: reminder.title,
       body: reminder.body,
       scheduledDate: tz.TZDateTime.from(reminder.at.toUtc(), tz.UTC),
-      notificationDetails: _details,
+      notificationDetails: _details(reminder.body),
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
       payload: reminder.payload,
     );
@@ -359,7 +361,7 @@ class _AndroidAlerts implements AlertDevice, EstimateAlertDisplayDevice {
       title: title,
       body: body,
       payload: attemptId,
-      notificationDetails: _details,
+      notificationDetails: _details(body),
     );
   }
 }

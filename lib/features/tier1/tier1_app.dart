@@ -983,6 +983,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
         themeMode: appearance.mode,
         onThemeChanged: appearance.setMode,
         meals: _meals,
+        targets: _targets,
         onGoals: () {
           Navigator.of(routeContext).pop();
           _selectTab(3);
@@ -1368,6 +1369,7 @@ class _MealEditor extends StatefulWidget {
 }
 
 class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
+  bool _alertsEnabled = false;
   late Tier1Meal _meal = widget.meal;
   final _form = GlobalKey<FormState>();
   late final _name =
@@ -1420,6 +1422,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
     _readPhotoBarcode();
     final alertId = _meal.attempt?.id ?? _meal.completedAttemptId;
     if (alertId != null) unawaited(widget.alerts?.clearAlert(alertId));
+    unawaited(_readAlertsEnabled());
     if (_meal.hasPendingPreparationQuestion) _trace('preparation_available');
     final activeAnalysis =
         MealAnalysisOperations.active(widget.store, _meal.id) ??
@@ -1623,10 +1626,19 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
     _meter.setForeground(_foreground && !_exporting);
     if (_foreground) {
       if (_meal.attempt != null && !_busy && !_dirty) _checkEstimate();
+      unawaited(_readAlertsEnabled());
       _scheduleResultFrame();
     } else if (_captureHeroActive) {
       widget.onCaptureFlightCancelled?.call();
       setState(() => _captureHeroActive = false);
+    }
+  }
+
+  /// The waiting screen may only promise an alert that can really appear.
+  Future<void> _readAlertsEnabled() async {
+    final enabled = await widget.alerts?.enabled() ?? false;
+    if (mounted && enabled != _alertsEnabled) {
+      setState(() => _alertsEnabled = enabled);
     }
   }
 
@@ -3873,7 +3885,8 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                             sortKey: const OrdinalSortKey(1.0),
                             container: true,
                             child: MealAnalysisPending(
-                                photoPath: _meal.photoPath!),
+                                photoPath: _meal.photoPath!,
+                                alertsEnabled: _alertsEnabled),
                           ),
                         ),
             if (_meal.photoPath != null)
