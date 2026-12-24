@@ -1425,6 +1425,7 @@ class _MealEditor extends StatefulWidget {
 class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
   static const _productSearchDelay = Duration(milliseconds: 700);
   static const _minProductSearchLength = 3;
+  final _foodSearch = TextEditingController();
   late final ProductLookup _lookup = widget.lookup ?? StandardProductLookup();
   Timer? _productSearchTimer;
   final Map<String, ProductLookupResult> _productSearchCache = {};
@@ -1734,9 +1735,9 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    _productSearchTimer?.cancel();
-    _productSearchTimer = null;
+    _cancelProductSearchTimer();
     _productSearchEpoch++;
+    _foodSearch.dispose();
     WidgetsBinding.instance.removeObserver(this);
     final animation = _initialOfferAnimation;
     final listener = _initialOfferStatusListener;
@@ -2801,40 +2802,8 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
     _searchProducts(text);
   }
 
-  void _retryProductSearch() {
-    _cancelProductSearchTimer();
-    final text = _productQuery;
-    if (!_lookup.searchesNames ||
-        text.length < _minProductSearchLength) {
-      return;
-    }
-    _productSearchCache.remove(text);
-    _productSearchRequests.remove(text);
-    _productSearchEpoch++;
-    setState(() {
-      _productResult = null;
-      _productSearching = true;
-    });
-    _searchProducts(text);
-  }
-
   Future<void> _searchProducts(String text) async {
-    if (!mounted ||
-        !_lookup.searchesNames ||
-        text.length < _minProductSearchLength) {
-      return;
-    }
     final epoch = _productSearchEpoch;
-    final cached = _productSearchCache[text];
-    if (cached != null) {
-      if (_productQuery == text) {
-        setState(() {
-          _productResult = cached;
-          _productSearching = false;
-        });
-      }
-      return;
-    }
     final result = await _requestProductSearch(text);
     if (!mounted ||
         epoch != _productSearchEpoch ||
@@ -2890,7 +2859,9 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                   lookup: _lookup,
                   initialChoice: choice)));
       if (!mounted) return;
-      if (saved == true) Navigator.of(context).pop();
+      if (saved == true && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop();
+      }
     } finally {
       _openingProduct = false;
     }
@@ -2948,7 +2919,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                       style: theme.textTheme.bodySmall,
                     ),
                     TextButton(
-                      onPressed: _retryProductSearch,
+                      onPressed: _searchProductsNow,
                       child: const Text('Try again'),
                     ),
                   ],
@@ -2977,6 +2948,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
               image: ProductPicture(
                 url: choice.imageUrl,
                 size: spec.columnWidth,
+                radius: 0,
               ),
               title: choice.name,
               subtitle: details,
@@ -2991,6 +2963,8 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
 
   void _selectManualFood(ManualFoodRecord selected) {
     FocusScope.of(context).unfocus();
+    _cancelProductSearchTimer();
+    _productSearchEpoch++;
     setState(() {
       _name.text = selected.description;
       _kcal.text = _displayNutrient(selected.per100['kcal']);
@@ -3020,6 +2994,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
       _drinkCarbs.clear();
       _drinkFat.clear();
       _foodQuery = '';
+      _foodSearch.clear();
       _productResult = null;
       _productSearching = false;
       _message = null;
@@ -3049,6 +3024,8 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
       _drinkMode = false;
       _showManualPicker = true;
     });
+    // The search text is still there; pick its product search up again.
+    _onFoodQueryChanged(_foodQuery);
   }
 
   Widget _manualFoodPicker() {
@@ -3085,6 +3062,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
             child: TextField(
               key: const ValueKey('manual-food-search'),
+              controller: _foodSearch,
               onChanged: _onFoodQueryChanged,
               onSubmitted: (_) => _searchProductsNow(),
               textInputAction: TextInputAction.search,
@@ -3134,25 +3112,25 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
           if (_productQuery.isEmpty ||
               MediaQuery.viewInsetsOf(context).bottom == 0 ||
               (records.isEmpty && !_productsSearchable))
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed:
-                        _busy ? null : () => _startManualForm(drink: false),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Create custom food'),
-                  ),
-                  TextButton.icon(
-                    onPressed:
-                        _busy ? null : () => _startManualForm(drink: true),
-                    icon: const Icon(Icons.local_drink_outlined),
-                    label: const Text('Packaged drink'),
-                  ),
-                ]),
-          ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed:
+                          _busy ? null : () => _startManualForm(drink: false),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Create custom food'),
+                    ),
+                    TextButton.icon(
+                      onPressed:
+                          _busy ? null : () => _startManualForm(drink: true),
+                      icon: const Icon(Icons.local_drink_outlined),
+                      label: const Text('Packaged drink'),
+                    ),
+                  ]),
+            ),
         ],
       ),
     );

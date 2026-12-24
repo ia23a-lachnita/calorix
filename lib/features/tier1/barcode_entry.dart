@@ -394,9 +394,11 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
 /// A product's packshot, on white as the shops show them; a pack icon when
 /// there is none or it will not load (offline, a moved picture).
 class ProductPicture extends StatelessWidget {
-  const ProductPicture({super.key, required this.url, required this.size});
+  const ProductPicture(
+      {super.key, required this.url, required this.size, this.radius});
   final String? url;
   final double size;
+  final double? radius;
 
   @override
   Widget build(BuildContext context) {
@@ -407,7 +409,7 @@ class ProductPicture extends StatelessWidget {
             size: size * 0.45, color: scheme.onSurfaceVariant));
     final address = url;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(size / 6),
+      borderRadius: BorderRadius.circular(radius ?? size / 6),
       child: SizedBox.square(
         dimension: size,
         child: address == null

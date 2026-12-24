@@ -426,6 +426,25 @@ void main() {
     expect(lookup.searched, ['zzmilk']);
   });
 
+  testWidgets('picking a food stops the product search; back resumes the text',
+      (tester) async {
+    final lookup = _FakeLookup()..onSearch = (_) async => _products;
+    await _openAddFood(tester, _MemoryStore(), lookup);
+    await tester.enterText(
+        find.byKey(const ValueKey('manual-food-search')), 'white rice');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('White rice'));
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(lookup.searched, isEmpty);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.widgetWithText(TextField, 'white rice'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pumpAndSettle();
+    expect(lookup.searched, ['white rice']);
+    expect(find.text(_migrosChoice.name), findsOneWidget);
+  });
+
   testWidgets('a product added from Scan ends on Today', (tester) async {
     final store = _MemoryStore();
     final lookup = _FakeLookup()..onSearch = (_) async => _products;

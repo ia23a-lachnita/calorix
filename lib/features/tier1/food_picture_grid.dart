@@ -13,18 +13,12 @@ class FoodPictureGridSpec {
   const FoodPictureGridSpec({
     required this.columns,
     required this.columnWidth,
-    required this.photoHeight,
-    required this.textHeight,
     required this.mainAxisExtent,
-    required this.cacheWidth,
   });
 
   final int columns;
   final double columnWidth;
-  final double photoHeight;
-  final double textHeight;
   final double mainAxisExtent;
-  final int cacheWidth;
 
   SliverGridDelegateWithFixedCrossAxisCount get gridDelegate =>
       SliverGridDelegateWithFixedCrossAxisCount(
@@ -97,10 +91,7 @@ class FoodPictureGrid extends StatelessWidget {
         final spec = FoodPictureGridSpec(
           columns: columns,
           columnWidth: columnWidth,
-          photoHeight: photoHeight,
-          textHeight: textHeight,
           mainAxisExtent: photoHeight + textHeight + 4,
-          cacheWidth: cacheWidth,
         );
         final extra = trailingSlivers?.call(spec) ?? const <Widget>[];
 
