@@ -71,13 +71,19 @@ class _FoodSelectionDialogState extends State<FoodSelectionDialog> {
                           const InputDecoration(labelText: 'Search foods')),
                   const SizedBox(height: 12),
                   SizedBox(
-                      height:
-                          math.max(260, MediaQuery.sizeOf(context).height / 2),
+                      // Half of what the keyboard leaves free.
+                      height: math.max(
+                          260,
+                          (MediaQuery.sizeOf(context).height -
+                                  MediaQuery.viewInsetsOf(context).bottom) /
+                              2),
                       child: records.isEmpty
                           ? const Center(child: Text('No matching records'))
                           : FoodPictureGrid(
                               records: records,
                               selectedId: _selected,
+                              keyboardDismissBehavior:
+                                  ScrollViewKeyboardDismissBehavior.onDrag,
                               onSelected: (record) =>
                                   setState(() => _selected = record.id),
                             )),

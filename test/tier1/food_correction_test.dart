@@ -11,6 +11,16 @@ Tier1Meal food(Tier1Meal meal, int index, String? id) =>
 Map<dynamic, dynamic> overrides(Tier1Meal meal) =>
     (meal as dynamic).foodOverrides as Map;
 void main() {
+  test('a short name in any word order comes first', () {
+    for (final (query, id) in [
+      ('boiled egg', 'usda:173424'),
+      ('baked potato', 'usda:170093'),
+      ('raw tomato', 'usda:170457'),
+    ]) {
+      expect(searchManualFoods(query).first.id, id, reason: query);
+    }
+  });
+
   test(
       'frozen manual catalog contains exact records and immutable nutrient data',
       () {

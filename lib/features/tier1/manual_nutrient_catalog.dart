@@ -89,7 +89,7 @@ List<ManualFoodRecord> searchManualFoods(String query) {
     if (!matches) continue;
     if (shortName.startsWith(normalizedQuery)) {
       starts.add(record);
-    } else if (shortName.contains(normalizedQuery)) {
+    } else if (tokens.every(shortName.contains)) {
       contains.add(record);
     } else {
       rest.add(record);
