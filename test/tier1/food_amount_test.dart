@@ -361,6 +361,7 @@ void main() {
     // The closing page does not turn into the saved meal's page.
     expect(find.text('Meal estimate'), findsNothing);
     expect(find.byTooltip('Delete meal'), findsNothing);
+    expect(find.byTooltip('Export measurements'), findsNothing);
     await tester.pumpAndSettle();
     expect(store.attempts, 1);
     expect(store.records, hasLength(1));

@@ -3541,7 +3541,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                   ),
                 // Nothing to export until the meal has been saved once. Delete stays:
                 // a stored record must always be removable, whatever its revision.
-                if (_hasSaved)
+                if (_hasSaved && !blank)
                   IconButton(
                     tooltip: _meal.photoPath == null
                         ? 'Export measurements'
@@ -3572,7 +3572,12 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                 ),
               ),
             StateFade(
-              state: (showingPicker, _amountFood != null, _estimating, summary),
+              state: (
+                showingPicker,
+                _amountFood != null,
+                _estimating,
+                summary && !blank
+              ),
               child: showingPicker
                   ? const SizedBox.shrink()
                   : _amountFood != null

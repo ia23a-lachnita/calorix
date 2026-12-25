@@ -287,6 +287,10 @@ void main() {
       await t.tap(find.text('Estimate photo'));
       await t.pumpAndSettle();
       expect(cloud.scheduled, isNull);
+      expect(find.textContaining('Google Cloud in the United States'),
+          findsOneWidget);
+      await t.tap(find.text('Details'));
+      await t.pumpAndSettle();
       expect(find.textContaining('24 hours'), findsOneWidget);
       await t.tap(find.text('Send photo'));
       await t.pump();
