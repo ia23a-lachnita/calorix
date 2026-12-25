@@ -114,13 +114,13 @@ class FoodPictureGrid extends StatelessWidget {
                       return FoodPictureTile(
                         tileKey: ValueKey('food-picture-tile-${record.id}'),
                         image: photo == null
-                            ? _PhotoFallback(theme: theme)
+                            ? FoodPhotoFallback(theme: theme)
                             : Image.asset(
                                 photo.asset,
                                 fit: BoxFit.cover,
                                 cacheWidth: cacheWidth,
                                 errorBuilder: (_, __, ___) =>
-                                    _PhotoFallback(theme: theme),
+                                    FoodPhotoFallback(theme: theme),
                               ),
                         title: shortName,
                         subtitle: kcalLabel,
@@ -258,8 +258,8 @@ class FoodPictureTile extends StatelessWidget {
   }
 }
 
-class _PhotoFallback extends StatelessWidget {
-  const _PhotoFallback({required this.theme});
+class FoodPhotoFallback extends StatelessWidget {
+  const FoodPhotoFallback({super.key, required this.theme});
 
   final ThemeData theme;
 

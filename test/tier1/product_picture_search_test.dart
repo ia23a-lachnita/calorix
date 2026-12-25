@@ -203,14 +203,15 @@ void main() {
 
     await tester.tap(find.text('White rice'));
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.widgetWithText(TextFormField, 'Meal name'), findsOneWidget);
+    expect(find.text('Add meal'), findsOneWidget);
     expect(
         tester
-            .widget<TextFormField>(
-                find.widgetWithText(TextFormField, 'Calories (kcal)'))
+            .widget<TextField>(
+                find.byKey(const ValueKey('food-amount-input')))
             .controller!
             .text,
-        '130');
+        '100');
+    expect(find.text('130 kcal'), findsOneWidget);
   });
 
   testWidgets('the keyboard search action searches at once and ignores short text',

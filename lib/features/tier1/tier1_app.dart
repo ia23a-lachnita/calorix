@@ -33,6 +33,7 @@ import 'motion.dart';
 import 'tab_motion.dart';
 import 'food_selection_dialog.dart';
 import 'food_picture_grid.dart';
+import 'food_amount.dart';
 import 'local_meal_store.dart';
 import 'targets.dart';
 import 'tier1_cloud.dart';
@@ -1381,6 +1382,56 @@ class _CaptureRingPainter extends CustomPainter {
       oldDelegate.disabledColor != disabledColor;
 }
 
+/// The RecoveryCloud consent dialog's short summary.
+const recoveryConsentSummary =
+    'Ravlo sends the photo, without location or other hidden data, to Google Cloud in the United States to estimate the calories.';
+
+/// The full facts previously shown in the RecoveryCloud consent dialog.
+const recoveryConsentDetails =
+    'Ravlo sends this photo without metadata to Google Cloud in the United States. You can close the app. If the upload fails, Ravlo may retry for 10 minutes. Your private estimate is available for 24 hours, then queued for deletion. Google may retain requests under its terms. Your meal and original photo stay on this phone.';
+
+class _RecoveryConsentDialog extends StatefulWidget {
+  const _RecoveryConsentDialog({required this.once});
+  final String once;
+
+  @override
+  State<_RecoveryConsentDialog> createState() => _RecoveryConsentDialogState();
+}
+
+class _RecoveryConsentDialogState extends State<_RecoveryConsentDialog> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Send this photo for analysis?'),
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('$recoveryConsentSummary${widget.once}'),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                key: const ValueKey('recovery-consent-details'),
+                onPressed: () => setState(() => _expanded = !_expanded),
+                child: const Text('Details'),
+              ),
+            ),
+            if (_expanded) const Text(recoveryConsentDetails),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Keep local')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Send photo')),
+        ],
+      );
+}
+
 class _MealEditor extends StatefulWidget {
   const _MealEditor(
       {super.key,
@@ -1448,9 +1499,10 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
   late final _fat =
       TextEditingController(text: _displayNutrient(_meal.served?.fatG));
   bool _busy = false, _dirty = false, _editTotals = false;
-  bool _catalogServing = false, _estimating = false;
+  bool _estimating = false;
   bool _drinkMode = false;
   bool _showManualPicker = true;
+  ManualFoodRecord? _amountFood;
   final _drinkVolume = TextEditingController();
   final _drinkKcal = TextEditingController();
   final _drinkProtein = TextEditingController();
@@ -1981,12 +2033,12 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
         askOnce ? ' Ravlo asks this once. You can change it in Profile.' : '';
     final approved = await showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (context) => widget.cloud is RecoveryCloud
+            ? _RecoveryConsentDialog(once: once)
+            : AlertDialog(
                 title: const Text('Send this photo for analysis?'),
                 scrollable: true,
-                content: widget.cloud is RecoveryCloud
-                    ? Text('Ravlo sends this photo without metadata to Google Cloud in the United States. You can close the app. If the upload fails, Ravlo may retry for 10 minutes. Your private estimate is available for 24 hours, then queued for deletion. Google may retain requests under its terms. Your meal and original photo stay on this phone.$once')
-                    : Text(
+                content: Text(
                     'This photo will be sent to Google Cloud in the United States for an approximate food estimate. Photo metadata is removed before sending. Google may cache or retain requests under its service terms. The app keeps your meal and photo on this phone. You can continue with manual entry instead.$once'),
                 actions: [
                   TextButton(
@@ -2966,16 +3018,32 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
     _cancelProductSearchTimer();
     _productSearchEpoch++;
     setState(() {
-      _name.text = selected.description;
-      _kcal.text = _displayNutrient(selected.per100['kcal']);
-      _protein.text = _displayNutrient(selected.per100['proteinG']);
-      _carbs.text = _displayNutrient(selected.per100['carbsG']);
-      _fat.text = _displayNutrient(selected.per100['fatG']);
-      _catalogServing = true;
-      _dirty = true;
+      _amountFood = selected;
+      _dirty = false;
       _drinkMode = false;
       _showManualPicker = false;
     });
+  }
+
+  Future<void> _saveManualFood(
+      ManualFoodRecord record, Tier1Nutrients nutrients, double grams) async {
+    if (_busy) return;
+    try {
+      final before = _meal.served?.kcal;
+      await _persist(_meal.edit(foodShortName(record), nutrients,
+          at: widget.clock.now(),
+          extraMetadata: {
+            manualFoodMetadataKey: manualFoodMetadata(record, grams),
+          }));
+      _trace('manual_saved',
+          {'beforeKcal': before, 'afterKcal': _meal.served?.kcal});
+      if (mounted) Navigator.pop(context);
+    } catch (_) {
+      if (mounted) {
+        setState(
+            () => _message = 'Could not save. Existing history was preserved.');
+      }
+    }
   }
 
   void _startManualForm({required bool drink}) {
@@ -2999,7 +3067,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
       _productSearching = false;
       _message = null;
       _dirty = false;
-      _catalogServing = false;
+      _amountFood = null;
       _drinkMode = drink;
       _showManualPicker = false;
     });
@@ -3020,7 +3088,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
       _drinkFat.clear();
       _message = null;
       _dirty = false;
-      _catalogServing = false;
+      _amountFood = null;
       _drinkMode = false;
       _showManualPicker = true;
     });
@@ -3478,11 +3546,32 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                   ),
               ],
             ),
-        body: StateFade(
-          state: (showingPicker, _estimating, summary),
-          child: showingPicker
-          ? _manualFoodPicker()
-          : SafeArea(
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            // Keeping the grid mounted preserves its search text and scroll
+            // when the amount step goes back to it.
+            if (blank)
+              Offstage(
+                offstage: !showingPicker,
+                child: _manualFoodPicker(),
+              ),
+            StateFade(
+              state: (showingPicker, _amountFood != null, _estimating, summary),
+              child: showingPicker
+                  ? const SizedBox.shrink()
+                  : _amountFood != null
+                      ? SafeArea(
+                          top: false,
+                          bottom: false,
+                          child: FoodAmountStep(
+                            record: _amountFood!,
+                            enabled: !_busy,
+                            onAdd: (nutrients, grams) =>
+                                _saveManualFood(_amountFood!, nutrients, grams),
+                          ),
+                        )
+                      : SafeArea(
         top: _meal.photoPath != null,
         bottom: false,
         child: Stack(
@@ -3588,17 +3677,13 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                                             key: const ValueKey(
                                                 'manual-entry-kind'),
                                             valueKey:
-                                                '${_drinkMode ? 'drink' : 'food'}-${_catalogServing ? 'catalog' : 'custom'}',
+                                                _drinkMode ? 'drink' : 'custom',
                                             text: _drinkMode
-                                    ? 'Packaged drink'
-                                    : _catalogServing
-                                        ? 'Food details'
-                                        : 'Create custom food',
+                                                ? 'Packaged drink'
+                                                : 'Create custom food',
                                             semanticLabel: _drinkMode
                                                 ? 'Packaged drink'
-                                                : _catalogServing
-                                                    ? 'Food details'
-                                                    : 'Create custom food',
+                                                : 'Create custom food',
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .headlineSmall,
@@ -3659,17 +3744,12 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                                 ),
                               ),
                             ],
-                            if (_catalogServing && !_drinkMode)
-                              const Text(
-                                'Values are for 100 g. Adjust them for your serving.',
-                              ),
                             TextFormField(
                               key: const ValueKey('meal-name-input'),
                               controller: _name,
                               enabled: !_busy,
                               // a blank manual entry starts with the keyboard up
-                              autofocus:
-                                  blank && !_showManualPicker && !_catalogServing,
+                              autofocus: blank && !_showManualPicker,
                               textInputAction: TextInputAction.next,
                               textCapitalization: TextCapitalization.sentences,
                               scrollPadding: const EdgeInsets.only(bottom: 140),
@@ -4259,6 +4339,8 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
         ),
       ),
       ),
+          ],
+        ),
       ),
     );
   }

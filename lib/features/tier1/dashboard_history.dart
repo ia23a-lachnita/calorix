@@ -725,7 +725,7 @@ class _DashboardHistoryState extends State<DashboardHistory> {
             for (final meal in recent.take(10))
               card(ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: MealThumb(photoPath: meal.photoPath),
+                  leading: MealThumb(photoPath: meal.photoPath, foodPhoto: mealFoodPhoto(meal)),
                   title: Text(meal.name),
                   subtitle: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
