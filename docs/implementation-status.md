@@ -1,3 +1,22 @@
+## Shop products and "How much?" in Add food — 2026-12-25
+
+**Verified on the Samsung** with the [signed build](https://github.com/ia23a-lachnita/calorix/actions/runs/51726445225) of `dc4dea0` (`8c4737ef…`), full CI suite green.
+
+- Typing "joghurt" in Add food showed Migros and Coop products in turn, with packshots, below the built-in foods. "Whole pack · 180 g" gave 121 kcal in one tap.
+- Picking a built-in food opens an amount step with its photo, quick amounts and live calories: 2 boiled eggs 155 kcal, olive oil starts at 10 g (88 kcal), boiled potatoes at 100 g. Back kept the search text.
+- The egg showed its photo in Recent meals. A shop product still shows the plain icon there.
+- With automatic sending off, "Send this photo for analysis?" is one sentence; Details holds the full earlier text. Sending was switched on again. The test meals and the sample file were removed.
+
+**Search.** Starts after three letters and 700 ms, or with the keyboard's search key. The app asks Swiss Shopping for Migros and Coop only and shows at most 12 products, alternating the shops; before, 12 Migros yoghurts hid every Coop one. An outage offers Try again and is not remembered.
+
+**Stored data.** A meal from a built-in food keeps `metadata.manualFood` with id, grams and catalog version. Changed totals drop the grams; a changed name drops the entry and with it the photo. Older and damaged records open as before.
+
+**Not checked on the phone.** The outage message and Try again, a failed save, and 320 px at text scale 2.0 were checked in widget tests only.
+
+### Editing attempts
+
+2026-12-24 and 25 · subq-savant-1.5 through the Codex tool · Shop products: complete with an accurate report; review and phone test led to five host fixes. Amount step: stopped at the 40 min limit without a report; code usable, the host fixed seven points, among them a double save and "boiled" matching "oil".
+
 ## Ask once, foods by picture — 2026-12-25
 
 **Verified on the Samsung** with the [signed build](https://github.com/ia23a-lachnita/calorix/actions/runs/51681204968) of `9c7a716` (`c02be723…`) and the bundled bowl.
@@ -14,8 +33,6 @@
 **Tests.** `fast_capture_test.dart` shared one photo path between tests, so an image still loading in one test blocked the next. "Leaving the fresh editor" had only passed because of that; it now leaves during the slide. A repeated path does not occur in the app.
 
 **Observation.** The same bundled photo gave 599, 562 and 548 kcal.
-
-**Seen, not fixed yet.** While searching, the result can stay partly scrolled away and the two buttons take room beside the keyboard. A picked food starts at 100 g and the calories have to be recalculated by hand for another amount. The send question is a long text.
 
 ### Editing attempts
 
