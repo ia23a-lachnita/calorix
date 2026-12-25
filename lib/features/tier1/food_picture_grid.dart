@@ -7,6 +7,31 @@ import 'manual_nutrient_catalog.dart';
 const _gridSpacing = 10.0;
 const _targetColumnWidth = 170.0;
 
+/// The measured layout of one photo-first grid, shared by built-in foods and
+/// shop products so both sections line up in the same scroll view.
+class FoodPictureGridSpec {
+  const FoodPictureGridSpec({
+    required this.columns,
+    required this.columnWidth,
+    required this.mainAxisExtent,
+  });
+
+  final int columns;
+  final double columnWidth;
+  final double mainAxisExtent;
+
+  SliverGridDelegateWithFixedCrossAxisCount get gridDelegate =>
+      SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: columns,
+        crossAxisSpacing: _gridSpacing,
+        mainAxisSpacing: _gridSpacing,
+        mainAxisExtent: mainAxisExtent,
+      );
+}
+
+typedef FoodPictureSliversBuilder = List<Widget> Function(
+    FoodPictureGridSpec spec);
+
 /// A photo-first grid shared by the manual picker and food replacement dialog.
 class FoodPictureGrid extends StatelessWidget {
   const FoodPictureGrid({
@@ -17,6 +42,7 @@ class FoodPictureGrid extends StatelessWidget {
     this.enabled = true,
     this.padding = EdgeInsets.zero,
     this.keyboardDismissBehavior = ScrollViewKeyboardDismissBehavior.manual,
+    this.trailingSlivers,
   });
 
   final List<ManualFoodRecord> records;
@@ -25,6 +51,9 @@ class FoodPictureGrid extends StatelessWidget {
   final bool enabled;
   final EdgeInsetsGeometry padding;
   final ScrollViewKeyboardDismissBehavior keyboardDismissBehavior;
+
+  /// Extra sections below the built-in foods, in the same scroll view.
+  final FoodPictureSliversBuilder? trailingSlivers;
 
   @override
   Widget build(BuildContext context) {
@@ -59,56 +88,88 @@ class FoodPictureGrid extends StatelessWidget {
           1,
           math.min(2048, (columnWidth * devicePixelRatio).round()),
         );
+        final spec = FoodPictureGridSpec(
+          columns: columns,
+          columnWidth: columnWidth,
+          mainAxisExtent: photoHeight + textHeight + 4,
+        );
+        final extra = trailingSlivers?.call(spec) ?? const <Widget>[];
 
-        return GridView.builder(
-          padding: padding,
+        return CustomScrollView(
           keyboardDismissBehavior: keyboardDismissBehavior,
-          itemCount: records.length,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns,
-            crossAxisSpacing: _gridSpacing,
-            mainAxisSpacing: _gridSpacing,
-            mainAxisExtent: photoHeight + textHeight + 4,
-          ),
-          itemBuilder: (context, index) {
-            final record = records[index];
-            return _FoodPictureTile(
-              record: record,
-              selected: record.id == selectedId,
-              enabled: enabled,
-              cacheWidth: cacheWidth,
-              onTap: () => onSelected(record),
-            );
-          },
+          slivers: [
+            SliverPadding(
+              padding: padding,
+              sliver: SliverMainAxisGroup(
+                slivers: [
+                  SliverGrid.builder(
+                    gridDelegate: spec.gridDelegate,
+                    itemCount: records.length,
+                    itemBuilder: (context, index) {
+                      final record = records[index];
+                      final photo = foodPhotoFor(record);
+                      final shortName = foodShortName(record);
+                      final kcal = record.per100['kcal']!.round();
+                      final kcalLabel = '$kcal kcal / 100 g';
+                      return FoodPictureTile(
+                        tileKey: ValueKey('food-picture-tile-${record.id}'),
+                        image: photo == null
+                            ? FoodPhotoFallback(theme: theme)
+                            : Image.asset(
+                                photo.asset,
+                                fit: BoxFit.cover,
+                                cacheWidth: cacheWidth,
+                                errorBuilder: (_, __, ___) =>
+                                    FoodPhotoFallback(theme: theme),
+                              ),
+                        title: shortName,
+                        subtitle: kcalLabel,
+                        semanticsLabel:
+                            '$shortName, $kcalLabel, ${record.description}',
+                        selected: record.id == selectedId,
+                        enabled: enabled,
+                        onTap: () => onSelected(record),
+                      );
+                    },
+                  ),
+                  ...extra,
+                ],
+              ),
+            ),
+          ],
         );
       },
     );
   }
 }
 
-class _FoodPictureTile extends StatelessWidget {
-  const _FoodPictureTile({
-    required this.record,
-    required this.selected,
-    required this.enabled,
-    required this.cacheWidth,
+/// One photo-first tile, shared by built-in foods and shop products.
+class FoodPictureTile extends StatelessWidget {
+  const FoodPictureTile({
+    super.key,
+    required this.tileKey,
+    required this.image,
+    required this.title,
+    required this.subtitle,
+    required this.semanticsLabel,
     required this.onTap,
+    this.selected = false,
+    this.enabled = true,
   });
 
-  final ManualFoodRecord record;
+  final Key tileKey;
+  final Widget image;
+  final String title;
+  final String subtitle;
+  final String semanticsLabel;
+  final VoidCallback onTap;
   final bool selected;
   final bool enabled;
-  final int cacheWidth;
-  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final photo = foodPhotoFor(record);
-    final shortName = foodShortName(record);
-    final kcal = record.per100['kcal']!.round();
-    final kcalLabel = '$kcal kcal / 100 g';
     final borderColor = selected ? scheme.primary : scheme.outlineVariant;
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(18),
@@ -122,11 +183,11 @@ class _FoodPictureTile extends StatelessWidget {
       button: true,
       enabled: enabled,
       selected: selected,
-      label: '$shortName, $kcalLabel, ${record.description}',
+      label: semanticsLabel,
       onTap: enabled ? onTap : null,
       excludeSemantics: true,
       child: Material(
-        key: ValueKey('food-picture-tile-${record.id}'),
+        key: tileKey,
         color: scheme.surface,
         shape: shape,
         clipBehavior: Clip.antiAlias,
@@ -140,16 +201,7 @@ class _FoodPictureTile extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    if (photo == null)
-                      _PhotoFallback(theme: theme)
-                    else
-                      Image.asset(
-                        photo.asset,
-                        fit: BoxFit.cover,
-                        cacheWidth: cacheWidth,
-                        errorBuilder: (_, __, ___) =>
-                            _PhotoFallback(theme: theme),
-                      ),
+                    image,
                     if (selected)
                       Positioned(
                         top: 8,
@@ -181,7 +233,7 @@ class _FoodPictureTile extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      shortName,
+                      title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleSmall?.copyWith(
@@ -190,7 +242,7 @@ class _FoodPictureTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      kcalLabel,
+                      subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall,
@@ -206,8 +258,8 @@ class _FoodPictureTile extends StatelessWidget {
   }
 }
 
-class _PhotoFallback extends StatelessWidget {
-  const _PhotoFallback({required this.theme});
+class FoodPhotoFallback extends StatelessWidget {
+  const FoodPhotoFallback({super.key, required this.theme});
 
   final ThemeData theme;
 

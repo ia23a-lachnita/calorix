@@ -193,7 +193,8 @@ void main() {
         off: _Off(const OffLookupResult(OffLookupStatus.notFound)));
     expect(lookup.searchesNames, isTrue);
     final result = await lookup.search(' Reiswaffeln ');
-    expect(calls.single, '/api/search-products {"query":"Reiswaffeln"}');
+    expect(calls.single,
+        '/api/search-products {"query":"Reiswaffeln","chains":["migros","coop"]}');
     expect(result.status, ProductLookupStatus.several);
     expect(result.choices.map((c) => '${c.shop} ${c.id} ${c.imageUrl}'), [
       'Migros 100049700 https://image.migros.ch/rice.png',
@@ -205,6 +206,21 @@ void main() {
     final back = BarcodeProduct.fromJson(
         jsonDecode(jsonEncode(chosen.product!.toJson())));
     expect(back.imageUrl, 'https://image.migros.ch/rice.png');
+  });
+
+  test('one shop with many matches does not push the other out', () async {
+    final result = await StandardProductLookup(
+        swiss: _swiss(data: [
+          for (var i = 0; i < 20; i++)
+            {'id': '${100000 + i}', 'chain': 'migros', 'name': 'Joghurt $i'},
+          {'id': '200000', 'chain': 'coop', 'name': 'Joghurt'},
+          {'id': '200001', 'chain': 'coop', 'name': 'Joghurt Bio'},
+        ]),
+        off: _Off(const OffLookupResult(OffLookupStatus.notFound)))
+        .search('Joghurt');
+    expect(result.choices, hasLength(12));
+    expect(result.choices.take(5).map((c) => c.id),
+        ['100000', '200000', '100001', '200001', '100002']);
   });
 
   test('without Swiss Shopping a name cannot be searched', () async {

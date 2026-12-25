@@ -347,7 +347,7 @@ class _DashboardTodayState extends State<DashboardToday> {
                 child: ListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 12),
                     horizontalTitleGap: 12,
-                    leading: MealThumb(photoPath: m.photoPath),
+                    leading: MealThumb(photoPath: m.photoPath, foodPhoto: mealFoodPhoto(m)),
                     title: Text(m.name,
                         style: const TextStyle(fontWeight: FontWeight.w600)),
                     subtitleTextStyle: theme.textTheme.bodySmall

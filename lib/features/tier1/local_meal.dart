@@ -499,18 +499,42 @@ class Tier1Meal {
         }));
   }
 
-  Tier1Meal edit(String name, Tier1Nutrients nutrients, {DateTime? at}) {
+  Tier1Meal edit(String name, Tier1Nutrients nutrients,
+      {DateTime? at, Map<String, dynamic>? extraMetadata}) {
     final sameNutrition = _sameNutrients(served, nutrients);
-    if (name.trim() == this.name && sameNutrition) return this;
+    if (name.trim() == this.name && sameNutrition && extraMetadata == null) {
+      return this;
+    }
+    Map<String, dynamic> nextMetadata;
+    if (extraMetadata == null) {
+      nextMetadata = sameNutrition
+          ? metadata
+          : (Map<String, dynamic>.from(metadata)
+            ..remove('packagedDrink')
+            ..remove('barcodeLabel'));
+    } else {
+      nextMetadata = Map<String, dynamic>.from(metadata)
+        ..remove('packagedDrink')
+        ..remove('barcodeLabel')
+        ..addAll(extraMetadata);
+    }
+    // Another name may be another food, so the catalog food and its photo go;
+    // changed totals no longer belong to the grams.
+    final food = nextMetadata['manualFood'];
+    if (extraMetadata == null && food is Map) {
+      nextMetadata = Map<String, dynamic>.from(nextMetadata);
+      if (name.trim() != this.name) {
+        nextMetadata.remove('manualFood');
+      } else {
+        nextMetadata['manualFood'] = Map<String, dynamic>.from(food)
+          ..remove('grams');
+      }
+    }
     return _copy(
         name: name.trim(),
         served: nutrients,
         source: 'manual_correction',
-        metadata: sameNutrition
-            ? metadata
-            : (Map<String, dynamic>.from(metadata)
-              ..remove('packagedDrink')
-              ..remove('barcodeLabel')),
+        metadata: nextMetadata,
         resetConsumption: !sameNutrition,
         analysisPending: false,
         portionOverrides: sameNutrition ? portionOverrides : const {},

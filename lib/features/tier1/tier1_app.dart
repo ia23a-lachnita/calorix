@@ -2,6 +2,7 @@ import 'estimate_alerts.dart';
 import 'estimate_recovery.dart';
 import 'natural_correction.dart';
 import 'barcode_entry.dart';
+import 'product_lookup.dart';
 import 'barcode_scanner.dart' show photoBarcodeReader;
 import 'dart:async';
 import 'dart:io';
@@ -32,6 +33,7 @@ import 'motion.dart';
 import 'tab_motion.dart';
 import 'food_selection_dialog.dart';
 import 'food_picture_grid.dart';
+import 'food_amount.dart';
 import 'local_meal_store.dart';
 import 'targets.dart';
 import 'tier1_cloud.dart';
@@ -73,6 +75,7 @@ class Tier1App extends StatelessWidget {
       this.store,
       this.camera,
       this.cloud,
+      this.lookup,
       this.alerts,
       this.estimateReady,
       this.correction,
@@ -86,6 +89,7 @@ class Tier1App extends StatelessWidget {
   final Clock? clock;
   final CameraService? camera;
   final Tier1Cloud? cloud;
+  final ProductLookup? lookup;
   final EstimateAlerts? alerts;
   final Stream<String>? estimateReady;
   final Tier1CorrectionService? correction;
@@ -106,6 +110,7 @@ class Tier1App extends StatelessWidget {
               sendPhotos: sendPhotos,
               estimateReady: estimateReady,
               camera: camera,
+              lookup: lookup,
               clock: clock ?? RealClock(),
               workflow: workflow,
               elapsedMilliseconds: elapsedMilliseconds,
@@ -121,6 +126,7 @@ class _Tier1Home extends StatefulWidget {
       {this.store,
       this.camera,
       this.cloud,
+      this.lookup,
       this.alerts,
       this.sendPhotos,
       this.estimateReady,
@@ -133,6 +139,7 @@ class _Tier1Home extends StatefulWidget {
   final Clock clock;
   final CameraService? camera;
   final Tier1Cloud? cloud;
+  final ProductLookup? lookup;
   final EstimateAlerts? alerts;
   final Stream<String>? estimateReady;
   final Tier1CorrectionService? correction;
@@ -466,6 +473,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
                 : null,
             store: _store!,
             targets: _targets,
+            lookup: widget.lookup,
             alerts: widget.alerts,
             cloud: widget.cloud,
             correction: widget.correction,
@@ -513,6 +521,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
 
       route.animation?.addStatusListener(covered);
     }
+    final before = {for (final m in _meals) m.id};
     await closed;
     if (!mounted) return;
     try {
@@ -525,8 +534,10 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
         // where the ring takes it in; anything else on History. A discarded
         // capture returns to the camera. A meal opened from a list returns
         // to that list.
-        final kept = _meals.any((m) => m.id == meal.id);
-        final today = _todayMeals.any((m) => m.id == meal.id);
+        // A shop product picked in Add food is saved under its own id.
+        bool result(Tier1Meal m) => m.id == meal.id || !before.contains(m.id);
+        final kept = _meals.any(result);
+        final today = _todayMeals.any(result);
         if (fromScan) _selectTab(!kept ? 2 : (today ? 0 : 1), immediate: true);
       }
     } catch (_) {
@@ -1046,7 +1057,8 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
       }
       if (!mounted) return;
       final saved = await Navigator.of(context).push<Object>(MaterialPageRoute(
-          builder: (_) => BarcodeEntry(store: _store!, now: widget.clock.now)));
+          builder: (_) => BarcodeEntry(
+              store: _store!, now: widget.clock.now, lookup: widget.lookup)));
       if (saved == 'manual' && mounted) {
         await _open(Tier1Meal(id: const Uuid().v4(), capturedAt: widget.clock.now(), name: 'New meal'));
       }
@@ -1370,6 +1382,56 @@ class _CaptureRingPainter extends CustomPainter {
       oldDelegate.disabledColor != disabledColor;
 }
 
+/// The RecoveryCloud consent dialog's short summary.
+const recoveryConsentSummary =
+    'Ravlo sends the photo, without location or other hidden data, to Google Cloud in the United States to estimate the calories.';
+
+/// The full facts previously shown in the RecoveryCloud consent dialog.
+const recoveryConsentDetails =
+    'Ravlo sends this photo without metadata to Google Cloud in the United States. You can close the app. If the upload fails, Ravlo may retry for 10 minutes. Your private estimate is available for 24 hours, then queued for deletion. Google may retain requests under its terms. Your meal and original photo stay on this phone.';
+
+class _RecoveryConsentDialog extends StatefulWidget {
+  const _RecoveryConsentDialog({required this.once});
+  final String once;
+
+  @override
+  State<_RecoveryConsentDialog> createState() => _RecoveryConsentDialogState();
+}
+
+class _RecoveryConsentDialogState extends State<_RecoveryConsentDialog> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Send this photo for analysis?'),
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('$recoveryConsentSummary${widget.once}'),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                key: const ValueKey('recovery-consent-details'),
+                onPressed: () => setState(() => _expanded = !_expanded),
+                child: Text(_expanded ? 'Hide details' : 'Details'),
+              ),
+            ),
+            if (_expanded) const Text(recoveryConsentDetails),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Keep local')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Send photo')),
+        ],
+      );
+}
+
 class _MealEditor extends StatefulWidget {
   const _MealEditor(
       {super.key,
@@ -1377,6 +1439,7 @@ class _MealEditor extends StatefulWidget {
       this.openingAnalysis,
       required this.store,
       required this.targets,
+      this.lookup,
       this.alerts,
       this.cloud,
       this.correction,
@@ -1394,6 +1457,7 @@ class _MealEditor extends StatefulWidget {
   final Clock clock;
   final Tier1MealStore store;
   final Tier1Targets targets;
+  final ProductLookup? lookup;
   final EstimateAlerts? alerts;
   final Tier1Cloud? cloud;
   final Tier1CorrectionService? correction;
@@ -1410,6 +1474,17 @@ class _MealEditor extends StatefulWidget {
 }
 
 class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
+  static const _productSearchDelay = Duration(milliseconds: 700);
+  static const _minProductSearchLength = 3;
+  final _foodSearch = TextEditingController();
+  late final ProductLookup _lookup = widget.lookup ?? StandardProductLookup();
+  Timer? _productSearchTimer;
+  final Map<String, ProductLookupResult> _productSearchCache = {};
+  final Map<String, Future<ProductLookupResult>> _productSearchRequests = {};
+  ProductLookupResult? _productResult;
+  bool _productSearching = false;
+  bool _openingProduct = false;
+  int _productSearchEpoch = 0;
   bool _alertsEnabled = false;
   late Tier1Meal _meal = widget.meal;
   final _form = GlobalKey<FormState>();
@@ -1424,9 +1499,10 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
   late final _fat =
       TextEditingController(text: _displayNutrient(_meal.served?.fatG));
   bool _busy = false, _dirty = false, _editTotals = false;
-  bool _catalogServing = false, _estimating = false;
+  bool _estimating = false;
   bool _drinkMode = false;
   bool _showManualPicker = true;
+  ManualFoodRecord? _amountFood;
   final _drinkVolume = TextEditingController();
   final _drinkKcal = TextEditingController();
   final _drinkProtein = TextEditingController();
@@ -1711,6 +1787,9 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _cancelProductSearchTimer();
+    _productSearchEpoch++;
+    _foodSearch.dispose();
     WidgetsBinding.instance.removeObserver(this);
     final animation = _initialOfferAnimation;
     final listener = _initialOfferStatusListener;
@@ -1859,6 +1938,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
         builder: (_) => BarcodeEntry(
             store: widget.store,
             now: widget.clock.now,
+            lookup: _lookup,
             meal: _meal,
             initialCode: _photoCode)));
     if (!mounted || saved != true) return;
@@ -1868,7 +1948,11 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
 
   Future<void> _editBarcodeServing() async {
     final saved = await Navigator.of(context).push<bool>(MaterialPageRoute(
-        builder: (_) => BarcodeEntry(store: widget.store, now: widget.clock.now, meal: _meal)));
+        builder: (_) => BarcodeEntry(
+            store: widget.store,
+            now: widget.clock.now,
+            lookup: _lookup,
+            meal: _meal)));
     if (!mounted || saved != true) return;
     await _reloadAfterLabel();
   }
@@ -1949,12 +2033,12 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
         askOnce ? ' Ravlo asks this once. You can change it in Profile.' : '';
     final approved = await showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (context) => widget.cloud is RecoveryCloud
+            ? _RecoveryConsentDialog(once: once)
+            : AlertDialog(
                 title: const Text('Send this photo for analysis?'),
                 scrollable: true,
-                content: widget.cloud is RecoveryCloud
-                    ? Text('Ravlo sends this photo without metadata to Google Cloud in the United States. You can close the app. If the upload fails, Ravlo may retry for 10 minutes. Your private estimate is available for 24 hours, then queued for deletion. Google may retain requests under its terms. Your meal and original photo stay on this phone.$once')
-                    : Text(
+                content: Text(
                     'This photo will be sent to Google Cloud in the United States for an approximate food estimate. Photo metadata is removed before sending. Google may cache or retain requests under its service terms. The app keeps your meal and photo on this phone. You can continue with manual entry instead.$once'),
                 actions: [
                   TextButton(
@@ -2717,23 +2801,264 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
         return null;
       });
 
+  String get _productQuery => _foodQuery.trim();
+
+  bool get _productsSearchable =>
+      _lookup.searchesNames &&
+      _productQuery.length >= _minProductSearchLength;
+
+  void _cancelProductSearchTimer() {
+    _productSearchTimer?.cancel();
+    _productSearchTimer = null;
+  }
+
+  void _onFoodQueryChanged(String value) {
+    _cancelProductSearchTimer();
+    _productSearchEpoch++;
+    final text = value.trim();
+    final searchable =
+        _lookup.searchesNames && text.length >= _minProductSearchLength;
+    final cached = searchable ? _productSearchCache[text] : null;
+    setState(() {
+      _foodQuery = value;
+      _productResult = cached;
+      _productSearching = searchable && cached == null;
+    });
+    if (!searchable || cached != null) return;
+    _productSearchTimer = Timer(_productSearchDelay, () {
+      _productSearchTimer = null;
+      _searchProducts(text);
+    });
+  }
+
+  void _searchProductsNow() {
+    _cancelProductSearchTimer();
+    final text = _productQuery;
+    if (!_lookup.searchesNames ||
+        text.length < _minProductSearchLength) {
+      return;
+    }
+    _productSearchEpoch++;
+    final cached = _productSearchCache[text];
+    if (cached != null) {
+      setState(() {
+        _productResult = cached;
+        _productSearching = false;
+      });
+      return;
+    }
+    setState(() {
+      _productResult = null;
+      _productSearching = true;
+    });
+    _searchProducts(text);
+  }
+
+  Future<void> _searchProducts(String text) async {
+    final epoch = _productSearchEpoch;
+    final result = await _requestProductSearch(text);
+    if (!mounted ||
+        epoch != _productSearchEpoch ||
+        _productQuery != text) {
+      return;
+    }
+    setState(() {
+      _productResult = result;
+      _productSearching = false;
+    });
+  }
+
+  Future<ProductLookupResult> _requestProductSearch(String text) async {
+    final cached = _productSearchCache[text];
+    if (cached != null) return cached;
+    final pending = _productSearchRequests[text];
+    if (pending != null) return pending;
+    final request = _performProductSearch(text);
+    _productSearchRequests[text] = request;
+    try {
+      final result = await request;
+      // An outage is asked again when the same text comes back.
+      if (identical(_productSearchRequests[text], request) &&
+          result.status != ProductLookupStatus.unavailable) {
+        _productSearchCache[text] = result;
+      }
+      return result;
+    } finally {
+      if (identical(_productSearchRequests[text], request)) {
+        _productSearchRequests.remove(text);
+      }
+    }
+  }
+
+  Future<ProductLookupResult> _performProductSearch(String text) async {
+    try {
+      return await _lookup.search(text);
+    } catch (_) {
+      return const ProductLookupResult(ProductLookupStatus.unavailable);
+    }
+  }
+
+  Future<void> _openProduct(ProductChoice choice) async {
+    if (_openingProduct || _busy) return;
+    _openingProduct = true;
+    FocusScope.of(context).unfocus();
+    try {
+      final saved = await Navigator.of(context).push<Object>(
+          MaterialPageRoute(
+              builder: (_) => BarcodeEntry(
+                  store: widget.store,
+                  now: widget.clock.now,
+                  lookup: _lookup,
+                  initialChoice: choice)));
+      if (!mounted) return;
+      if (saved == true && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop();
+      }
+    } finally {
+      _openingProduct = false;
+    }
+  }
+
+  List<Widget> _productSlivers(FoodPictureGridSpec spec) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final result = _productResult;
+    final choices = _productSearching || result == null
+        ? const <ProductChoice>[]
+        : result.choices;
+    final unavailable = !_productSearching &&
+        result?.status == ProductLookupStatus.unavailable;
+    final none = !_productSearching &&
+        result != null &&
+        !unavailable &&
+        choices.isEmpty;
+    return [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.only(top: 18, bottom: 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Migros and Coop', style: theme.textTheme.titleMedium),
+              const SizedBox(height: 4),
+              Text(
+                'Your search goes to Swiss Shopping; pictures come from the shops.',
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+              const SizedBox(height: 10),
+              if (_productSearching)
+                Row(children: [
+                  const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Searching Migros and Coop…',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ),
+                ])
+              else if (unavailable)
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      "Migros and Coop can't be reached right now.",
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    TextButton(
+                      onPressed: _searchProductsNow,
+                      child: const Text('Try again'),
+                    ),
+                  ],
+                )
+              else if (none)
+                Text(
+                  'No Migros or Coop product found.',
+                  style: theme.textTheme.bodySmall,
+                ),
+            ],
+          ),
+        ),
+      ),
+      if (choices.isNotEmpty)
+        SliverGrid.builder(
+          gridDelegate: spec.gridDelegate,
+          itemCount: choices.length,
+          itemBuilder: (context, index) {
+            final choice = choices[index];
+            final size = choice.size;
+            final details =
+                size == null ? choice.shop : '${choice.shop} · $size';
+            return FoodPictureTile(
+              tileKey:
+                  ValueKey('product-picture-tile-${choice.chain}:${choice.id}'),
+              image: ProductPicture(
+                url: choice.imageUrl,
+                size: spec.columnWidth,
+                radius: 0,
+              ),
+              title: choice.name,
+              subtitle: details,
+              semanticsLabel: '${choice.name}, $details',
+              enabled: !_busy && !_openingProduct,
+              onTap: () => _openProduct(choice),
+            );
+          },
+        ),
+    ];
+  }
+
   void _selectManualFood(ManualFoodRecord selected) {
     FocusScope.of(context).unfocus();
+    _cancelProductSearchTimer();
+    _productSearchEpoch++;
     setState(() {
-      _name.text = selected.description;
-      _kcal.text = _displayNutrient(selected.per100['kcal']);
-      _protein.text = _displayNutrient(selected.per100['proteinG']);
-      _carbs.text = _displayNutrient(selected.per100['carbsG']);
-      _fat.text = _displayNutrient(selected.per100['fatG']);
-      _catalogServing = true;
-      _dirty = true;
+      _amountFood = selected;
+      _message = null;
+      _productSearching = false;
+      _dirty = false;
       _drinkMode = false;
       _showManualPicker = false;
     });
   }
 
+  Future<void> _saveManualFood(
+      ManualFoodRecord record, Tier1Nutrients nutrients, double grams) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      final before = _meal.served?.kcal;
+      await _persist(_meal.edit(foodShortName(record), nutrients,
+          at: widget.clock.now(),
+          extraMetadata: {
+            manualFoodMetadataKey: manualFoodMetadata(record, grams),
+          }));
+      _trace('manual_saved',
+          {'beforeKcal': before, 'afterKcal': _meal.served?.kcal});
+      if (mounted) Navigator.pop(context);
+    } catch (_) {
+      // Only here: after a save the closing page must not rebuild unlocked.
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _message = 'Could not save. Existing history was preserved.';
+        });
+      }
+    }
+  }
+
   void _startManualForm({required bool drink}) {
     FocusScope.of(context).unfocus();
+    _cancelProductSearchTimer();
+    _productSearchEpoch++;
     setState(() {
       _name.clear();
       _kcal.clear();
@@ -2746,9 +3071,12 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
       _drinkCarbs.clear();
       _drinkFat.clear();
       _foodQuery = '';
+      _foodSearch.clear();
+      _productResult = null;
+      _productSearching = false;
       _message = null;
       _dirty = false;
-      _catalogServing = false;
+      _amountFood = null;
       _drinkMode = drink;
       _showManualPicker = false;
     });
@@ -2769,10 +3097,12 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
       _drinkFat.clear();
       _message = null;
       _dirty = false;
-      _catalogServing = false;
+      _amountFood = null;
       _drinkMode = false;
       _showManualPicker = true;
     });
+    // The search text is still there; pick its product search up again.
+    _onFoodQueryChanged(_foodQuery);
   }
 
   Widget _manualFoodPicker() {
@@ -2809,7 +3139,9 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
             child: TextField(
               key: const ValueKey('manual-food-search'),
-              onChanged: (value) => setState(() => _foodQuery = value),
+              controller: _foodSearch,
+              onChanged: _onFoodQueryChanged,
+              onSubmitted: (_) => _searchProductsNow(),
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(
                 hintText: 'Search foods…',
@@ -2825,46 +3157,58 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
               ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-            child: Row(children: [
-              Text(_foodQuery.trim().isEmpty ? 'All foods' : 'Matching foods',
-                  style: theme.textTheme.labelLarge),
-              const Spacer(),
-              Text('${records.length}', style: theme.textTheme.bodySmall),
-            ]),
-          ),
+          if (records.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+              child: Row(children: [
+                Expanded(
+                  child: Text(
+                      _foodQuery.trim().isEmpty ? 'All foods' : 'Matching foods',
+                      style: theme.textTheme.labelLarge),
+                ),
+                const SizedBox(width: 8),
+                Text('${records.length}', style: theme.textTheme.bodySmall),
+              ]),
+            ),
           Expanded(
-            child: records.isEmpty
+            child: !_productsSearchable && records.isEmpty
                 ? const Center(child: Text('No matching foods'))
                 : FoodPictureGrid(
+                    // Another text starts at its first match again.
+                    key: ValueKey(_productQuery),
                     records: records,
                     enabled: !_busy,
                     onSelected: _selectManualFood,
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    trailingSlivers:
+                        _productsSearchable ? _productSlivers : null,
                   ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed:
-                        _busy ? null : () => _startManualForm(drink: false),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Create custom food'),
-                  ),
-                  TextButton.icon(
-                    onPressed:
-                        _busy ? null : () => _startManualForm(drink: true),
-                    icon: const Icon(Icons.local_drink_outlined),
-                    label: const Text('Packaged drink'),
-                  ),
-                ]),
-          ),
+          // While searching, the pictures need the room beside the keyboard.
+          if (_productQuery.isEmpty ||
+              MediaQuery.viewInsetsOf(context).bottom == 0 ||
+              (records.isEmpty && !_productsSearchable))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed:
+                          _busy ? null : () => _startManualForm(drink: false),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Create custom food'),
+                    ),
+                    TextButton.icon(
+                      onPressed:
+                          _busy ? null : () => _startManualForm(drink: true),
+                      icon: const Icon(Icons.local_drink_outlined),
+                      label: const Text('Packaged drink'),
+                    ),
+                  ]),
+            ),
         ],
       ),
     );
@@ -3156,7 +3500,9 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
     // straight away when there is nothing to show yet (manual entry).
     final summary = served != null && !_editTotals;
     // A manual entry that holds nothing yet is not an estimate of anything.
-    final blank = served == null && _meal.photoPath == null && !_hasSaved;
+    // The amount step closes with its save and stays as it is meanwhile.
+    final blank = _amountFood != null ||
+        (served == null && _meal.photoPath == null && !_hasSaved);
     final showingPicker = blank && _showManualPicker;
     final fraction = _meal.consumedFraction ?? 1;
     final partly = served != null && fraction != 1;
@@ -3166,7 +3512,12 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
     return PopScope<Object?>(
       canPop: !blank || showingPicker,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && blank && !showingPicker) _returnToManualPicker();
+        if (didPop) {
+          _cancelProductSearchTimer();
+          _productSearchEpoch++;
+        } else if (blank && !showingPicker && !_busy) {
+          _returnToManualPicker();
+        }
       },
       child: Scaffold(
       appBar: _meal.photoPath != null || showingPicker
@@ -3190,7 +3541,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                   ),
                 // Nothing to export until the meal has been saved once. Delete stays:
                 // a stored record must always be removable, whatever its revision.
-                if (_hasSaved)
+                if (_hasSaved && !blank)
                   IconButton(
                     tooltip: _meal.photoPath == null
                         ? 'Export measurements'
@@ -3206,11 +3557,42 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                   ),
               ],
             ),
-        body: StateFade(
-          state: (showingPicker, _estimating, summary),
-          child: showingPicker
-          ? _manualFoodPicker()
-          : SafeArea(
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            // Keeping the grid mounted preserves its search text and scroll
+            // when the amount step goes back to it.
+            if (blank)
+              ExcludeFocus(
+                excluding: !showingPicker,
+                child: Visibility(
+                  visible: showingPicker,
+                  maintainState: true,
+                  child: _manualFoodPicker(),
+                ),
+              ),
+            StateFade(
+              state: (
+                showingPicker,
+                _amountFood != null,
+                _estimating,
+                summary && !blank
+              ),
+              child: showingPicker
+                  ? const SizedBox.shrink()
+                  : _amountFood != null
+                      ? SafeArea(
+                          top: false,
+                          bottom: false,
+                          child: FoodAmountStep(
+                            record: _amountFood!,
+                            enabled: !_busy,
+                            message: _message,
+                            onAdd: (nutrients, grams) =>
+                                _saveManualFood(_amountFood!, nutrients, grams),
+                          ),
+                        )
+                      : SafeArea(
         top: _meal.photoPath != null,
         bottom: false,
         child: Stack(
@@ -3316,17 +3698,13 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                                             key: const ValueKey(
                                                 'manual-entry-kind'),
                                             valueKey:
-                                                '${_drinkMode ? 'drink' : 'food'}-${_catalogServing ? 'catalog' : 'custom'}',
+                                                _drinkMode ? 'drink' : 'custom',
                                             text: _drinkMode
-                                    ? 'Packaged drink'
-                                    : _catalogServing
-                                        ? 'Food details'
-                                        : 'Create custom food',
+                                                ? 'Packaged drink'
+                                                : 'Create custom food',
                                             semanticLabel: _drinkMode
                                                 ? 'Packaged drink'
-                                                : _catalogServing
-                                                    ? 'Food details'
-                                                    : 'Create custom food',
+                                                : 'Create custom food',
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .headlineSmall,
@@ -3387,17 +3765,12 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                                 ),
                               ),
                             ],
-                            if (_catalogServing && !_drinkMode)
-                              const Text(
-                                'Values are for 100 g. Adjust them for your serving.',
-                              ),
                             TextFormField(
                               key: const ValueKey('meal-name-input'),
                               controller: _name,
                               enabled: !_busy,
                               // a blank manual entry starts with the keyboard up
-                              autofocus:
-                                  blank && !_showManualPicker && !_catalogServing,
+                              autofocus: blank && !_showManualPicker,
                               textInputAction: TextInputAction.next,
                               textCapitalization: TextCapitalization.sentences,
                               scrollPadding: const EdgeInsets.only(bottom: 140),
@@ -3987,6 +4360,8 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
         ),
       ),
       ),
+          ],
+        ),
       ),
     );
   }

@@ -17,7 +17,8 @@ class BarcodeEntry extends StatefulWidget {
       this.meal,
       this.lookup,
       this.scan,
-      this.initialCode});
+      this.initialCode,
+      this.initialChoice});
   final Tier1MealStore store;
   final DateTime Function() now;
   final Tier1Meal? meal;
@@ -27,6 +28,10 @@ class BarcodeEntry extends StatefulWidget {
   /// A code found elsewhere (a meal photo's barcode): looked up at once, and
   /// its label saved onto [meal].
   final String? initialCode;
+
+  /// A shop product chosen elsewhere (Add food): its label is fetched through
+  /// [pick] at once, so only the serving remains to enter.
+  final ProductChoice? initialChoice;
   @override
   State<BarcodeEntry> createState() => _BarcodeEntryState();
 }
@@ -39,6 +44,7 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
   late final ProductLookup _lookup = widget.lookup ?? StandardProductLookup();
   String? message;
   bool busy = false;
+  bool unreachable = false;
   bool saving = false;
 
   /// The last lookup was by name: its choices are search results.
@@ -46,11 +52,22 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
   bool get _names => _lookup.searchesNames;
 
   /// Looking a code up, not editing a saved label's serving.
-  bool get _entry => widget.meal == null || widget.initialCode != null;
+  bool get _entry =>
+      widget.meal == null ||
+      widget.initialCode != null ||
+      widget.initialChoice != null;
 
   @override
   void initState() {
     super.initState();
+    if (widget.initialChoice != null) {
+      final choice = widget.initialChoice!;
+      code.text = choice.id;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) pick(choice);
+      });
+      return;
+    }
     if (widget.initialCode != null) {
       code.text = widget.initialCode!;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -162,6 +179,7 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
     setState(() {
       busy = false;
       product = result.product;
+      unreachable = result.status == ProductLookupStatus.unavailable;
       choices = result.product == null && result.choices.isEmpty
           ? back
           : result.choices;
@@ -262,17 +280,23 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
     final p = product, q = quantity;
     final total = p != null && q != null ? p.scale(q) : null;
     final basis = p?.basis;
+    final pack = p?.productQuantity;
     return PopScope<Object?>(
       canPop: !saving,
       child: Scaffold(
       appBar: AppBar(title: Text(_entry ? 'Add product' : 'Edit serving')),
       body: SafeArea(
           child: ListView(padding: const EdgeInsets.all(20), children: [
-        if (_entry) ...[
-          Text(_names
-              ? 'Scan a barcode, or enter it, a Migros or Coop article number or a product name. What you enter is sent to Swiss Shopping, a barcode also to Open Food Facts; pictures load from the shops.'
-              : 'Scan a barcode or enter its number. The number is sent to Open Food Facts to find the label.'),
-          const SizedBox(height: 12),
+        // A product chosen in Add food needs no lookup, only its amount.
+        if (widget.initialChoice != null) ...[
+          if (busy && !saving) const Center(child: CircularProgressIndicator())
+        ] else if (_entry) ...[
+          if (p == null) ...[
+            Text(_names
+                ? 'Scan a barcode, or enter it, a Migros or Coop article number or a product name. What you enter is sent to Swiss Shopping, a barcode also to Open Food Facts; pictures load from the shops.'
+                : 'Scan a barcode or enter its number. The number is sent to Open Food Facts to find the label.'),
+            const SizedBox(height: 12),
+          ],
           OutlinedButton.icon(
               onPressed: busy ? null : scan,
               icon: const Icon(Icons.qr_code_scanner),
@@ -317,6 +341,13 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
                             c.size == null ? c.shop : '${c.shop} · ${c.size}'),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: busy ? null : () => pick(c)),
+                  if (widget.initialChoice != null &&
+                      product == null &&
+                      unreachable)
+                    TextButton(
+                        onPressed:
+                            busy ? null : () => pick(widget.initialChoice!),
+                        child: const Text('Try again')),
                   if (widget.meal == null && product == null)
                     TextButton(
                         onPressed: busy
@@ -359,6 +390,21 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
               decoration: InputDecoration(
                   labelText: 'Serving (${unit(basis.quantity.unit)})'),
               onChanged: (_) => setState(() {})),
+          if (pack != null && pack.unit == basis.quantity.unit) ...[
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final (label, part) in [
+                ('Whole pack', pack.amount),
+                ('Half pack', pack.amount / 2)
+              ])
+                ChoiceChip(
+                    label: Text('$label · ${fmt(part)} ${unit(pack.unit)}'),
+                    selected: q != null && fmt(q.amount) == fmt(part),
+                    onSelected: busy
+                        ? null
+                        : (_) => setState(() => amount.text = fmt(part))),
+            ]),
+          ],
           const SizedBox(height: 12),
           Text(
               total == null
@@ -378,9 +424,11 @@ class _BarcodeEntryState extends State<BarcodeEntry> {
 /// A product's packshot, on white as the shops show them; a pack icon when
 /// there is none or it will not load (offline, a moved picture).
 class ProductPicture extends StatelessWidget {
-  const ProductPicture({super.key, required this.url, required this.size});
+  const ProductPicture(
+      {super.key, required this.url, required this.size, this.radius});
   final String? url;
   final double size;
+  final double? radius;
 
   @override
   Widget build(BuildContext context) {
@@ -391,7 +439,7 @@ class ProductPicture extends StatelessWidget {
             size: size * 0.45, color: scheme.onSurfaceVariant));
     final address = url;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(size / 6),
+      borderRadius: BorderRadius.circular(radius ?? size / 6),
       child: SizedBox.square(
         dimension: size,
         child: address == null

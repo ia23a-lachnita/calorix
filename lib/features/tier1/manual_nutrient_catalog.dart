@@ -73,6 +73,24 @@ FoodPhoto? foodPhotoFor(ManualFoodRecord record) => foodPhotos[record.id];
 String foodShortName(ManualFoodRecord record) =>
     foodPhotoFor(record)?.name ?? record.description;
 
+/// A built-in food chosen in Add food, as kept in a manual meal's metadata.
+const manualFoodMetadataKey = 'manualFood';
+
+Map<String, dynamic> manualFoodMetadata(ManualFoodRecord record, double grams) =>
+    {
+      'id': record.id,
+      'grams': grams,
+      'catalog': manualFoodCatalogVersion,
+    };
+
+/// The catalog food behind a saved manual meal. Missing or malformed metadata
+/// is ignored, so older meals and damaged entries still open.
+ManualFoodRecord? savedManualFood(Map<String, dynamic> metadata) {
+  final value = metadata[manualFoodMetadataKey];
+  final id = value is Map ? value['id'] : null;
+  return id is String ? manualFood(id) : null;
+}
+
 List<ManualFoodRecord> searchManualFoods(String query) {
   final normalizedQuery = _normalize(query);
   if (normalizedQuery.isEmpty) return List.unmodifiable(_records);

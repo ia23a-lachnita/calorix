@@ -31,7 +31,7 @@ class _ThrowingCamera extends FakeCameraService
 }
 
 void main() {
-  testWidgets('manual picker searches real foods and opens the 100 gram form',
+  testWidgets('manual picker searches real foods and opens the amount step',
       (tester) async {
     final store = _MemoryStore();
     await tester
@@ -49,35 +49,27 @@ void main() {
     await tester.tap(find.text('White rice'));
     await tester.pumpAndSettle();
     expect(find.text('Add food'), findsNothing);
-    expect(find.widgetWithText(TextFormField, 'Meal name'), findsOneWidget);
+    expect(find.widgetWithText(TextFormField, 'Meal name'), findsNothing);
+    expect(find.text('Add meal'), findsOneWidget);
     expect(
         tester
-            .widget<TextFormField>(
-                find.widgetWithText(TextFormField, 'Calories (kcal)'))
+            .widget<TextField>(
+                find.byKey(const ValueKey('food-amount-input')))
             .controller!
             .text,
-        '130');
-    expect(
-        tester
-            .widget<TextFormField>(
-                find.widgetWithText(TextFormField, 'Protein g (optional)'))
-            .controller!
-            .text,
-        '2.69');
-    expect(find.textContaining('100 g'), findsWidgets);
+        '100');
+    expect(find.text('130 kcal'), findsOneWidget);
+    expect(find.text('Protein 3 g'), findsOneWidget);
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
+    expect(find.text('Add food'), findsOneWidget);
     await tester.enterText(search, 'olive oil');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Olive oil'));
     await tester.pumpAndSettle();
-    expect(
-        tester
-            .widget<TextFormField>(
-                find.widgetWithText(TextFormField, 'Calories (kcal)'))
-            .controller!
-            .text,
-        '884');
+    expect(find.text('88 kcal'), findsOneWidget);
+    expect(find.text('5 g'), findsOneWidget);
+    expect(find.text('30 g'), findsOneWidget);
   });
   testWidgets('custom food is one tap from picker and saves explicitly',
       (tester) async {
@@ -118,15 +110,17 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('White rice'));
     await tester.pumpAndSettle();
+    expect(find.text('Add meal'), findsOneWidget);
     expect(
         tester
-            .widget<TextFormField>(
-                find.widgetWithText(TextFormField, 'Calories (kcal)'))
+            .widget<TextField>(
+                find.byKey(const ValueKey('food-amount-input')))
             .controller!
             .text,
-        '130');
+        '100');
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
+    expect(find.text('Add food'), findsOneWidget);
     await tester.tap(find.text('Create custom food'));
     await tester.pumpAndSettle();
     expect(

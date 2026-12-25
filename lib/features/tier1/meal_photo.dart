@@ -1,13 +1,24 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'food_photos.dart';
+import 'local_meal.dart';
+import 'manual_nutrient_catalog.dart';
 
 const _unavailable = 'Saved photo is unavailable';
+
+/// The built-in food's photo for a manual meal that has no photo of its own.
+FoodPhoto? mealFoodPhoto(Tier1Meal meal) {
+  if (meal.photoPath != null) return null;
+  final food = savedManualFood(meal.metadata);
+  return food == null ? null : foodPhotoFor(food);
+}
 
 /// A meal row's leading square: its photo, or an icon tile of the same size so
 /// rows with and without a photo start their text at the same place.
 class MealThumb extends StatelessWidget {
-  const MealThumb({super.key, this.photoPath});
+  const MealThumb({super.key, this.photoPath, this.foodPhoto});
   final String? photoPath;
+  final FoodPhoto? foodPhoto;
 
   static const size = 48.0;
 
@@ -17,19 +28,26 @@ class MealThumb extends StatelessWidget {
     Widget tile(IconData icon) => ColoredBox(
         color: colors.surfaceContainerHighest,
         child: Icon(icon, color: colors.onSurfaceVariant));
+    final cacheWidth =
+        (size * MediaQuery.devicePixelRatioOf(context)).ceil();
     return ClipRRect(
         borderRadius: BorderRadius.circular(10),
         child: SizedBox.square(
             dimension: size,
-            child: photoPath == null
-                ? tile(Icons.restaurant)
-                : Image.file(File(photoPath!),
+            child: photoPath != null
+                ? Image.file(File(photoPath!),
                     fit: BoxFit.cover,
-                    cacheWidth:
-                        (size * MediaQuery.devicePixelRatioOf(context)).ceil(),
+                    cacheWidth: cacheWidth,
                     excludeFromSemantics: true,
                     errorBuilder: (_, __, ___) =>
-                        tile(Icons.image_not_supported_outlined))));
+                        tile(Icons.image_not_supported_outlined))
+                : foodPhoto != null
+                    ? Image.asset(foodPhoto!.asset,
+                        fit: BoxFit.cover,
+                        cacheWidth: cacheWidth,
+                        excludeFromSemantics: true,
+                        errorBuilder: (_, __, ___) => tile(Icons.restaurant))
+                    : tile(Icons.restaurant)));
   }
 }
 
