@@ -3045,12 +3045,13 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
           {'beforeKcal': before, 'afterKcal': _meal.served?.kcal});
       if (mounted) Navigator.pop(context);
     } catch (_) {
+      // Only here: after a save the closing page must not rebuild unlocked.
       if (mounted) {
-        setState(
-            () => _message = 'Could not save. Existing history was preserved.');
+        setState(() {
+          _busy = false;
+          _message = 'Could not save. Existing history was preserved.';
+        });
       }
-    } finally {
-      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -3499,7 +3500,9 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
     // straight away when there is nothing to show yet (manual entry).
     final summary = served != null && !_editTotals;
     // A manual entry that holds nothing yet is not an estimate of anything.
-    final blank = served == null && _meal.photoPath == null && !_hasSaved;
+    // The amount step closes with its save and stays as it is meanwhile.
+    final blank = _amountFood != null ||
+        (served == null && _meal.photoPath == null && !_hasSaved);
     final showingPicker = blank && _showManualPicker;
     final fraction = _meal.consumedFraction ?? 1;
     final partly = served != null && fraction != 1;
