@@ -2890,7 +2890,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
               Text('Migros and Coop', style: theme.textTheme.titleMedium),
               const SizedBox(height: 4),
               Text(
-                'What you type is sent to Swiss Shopping; pictures load from the shops.',
+                'Sent to Swiss Shopping; pictures from the shops.',
                 style: theme.textTheme.bodySmall
                     ?.copyWith(color: scheme.onSurfaceVariant),
               ),
@@ -3080,18 +3080,19 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
               ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-            child: Row(children: [
-              Expanded(
-                child: Text(
-                    _foodQuery.trim().isEmpty ? 'All foods' : 'Matching foods',
-                    style: theme.textTheme.labelLarge),
-              ),
-              const SizedBox(width: 8),
-              Text('${records.length}', style: theme.textTheme.bodySmall),
-            ]),
-          ),
+          if (records.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+              child: Row(children: [
+                Expanded(
+                  child: Text(
+                      _foodQuery.trim().isEmpty ? 'All foods' : 'Matching foods',
+                      style: theme.textTheme.labelLarge),
+                ),
+                const SizedBox(width: 8),
+                Text('${records.length}', style: theme.textTheme.bodySmall),
+              ]),
+            ),
           Expanded(
             child: !_productsSearchable && records.isEmpty
                 ? const Center(child: Text('No matching foods'))

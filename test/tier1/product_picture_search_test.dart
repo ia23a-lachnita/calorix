@@ -77,7 +77,9 @@ const _coopChoice = ProductChoice(
   size: '1 l',
 );
 
-BarcodeProduct _barcodeProduct(ProductChoice choice) => BarcodeProduct(
+BarcodeProduct _barcodeProduct(ProductChoice choice, {BarcodeQuantity? pack}) =>
+    BarcodeProduct(
+      productQuantity: pack,
       name: choice.name,
       code: choice.id,
       source: swissSource,
@@ -293,7 +295,7 @@ void main() {
     expect(find.text('Migros and Coop'), findsOneWidget);
     expect(
         find.text(
-            'What you type is sent to Swiss Shopping; pictures load from the shops.'),
+            'Sent to Swiss Shopping; pictures from the shops.'),
         findsOneWidget);
     expect(find.text('Alnatura Reiswaffeln Bio'), findsOneWidget);
     expect(find.text('Migros · 500 g'), findsOneWidget);
@@ -443,6 +445,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(lookup.searched, ['white rice']);
     expect(find.text(_migrosChoice.name), findsOneWidget);
+  });
+
+  testWidgets('a chosen product asks only for its amount, the pack in one tap',
+      (tester) async {
+    final store = _MemoryStore();
+    final lookup = _FakeLookup()..onSearch = (_) async => _products;
+    var tries = 0;
+    lookup.onChoose = (choice) async => ++tries == 1
+        ? const ProductLookupResult(ProductLookupStatus.unavailable)
+        : ProductLookupResult(ProductLookupStatus.found,
+            product: _barcodeProduct(choice,
+                pack: const BarcodeQuantity(
+                    amount: 500, unit: BarcodeUnit.g)));
+    await _openAddFood(tester, store, lookup);
+    await tester.enterText(
+        find.byKey(const ValueKey('manual-food-search')), 'zzm');
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pumpAndSettle();
+    expect(find.text('Matching foods'), findsNothing);
+    await tester.tap(find.text(_migrosChoice.name));
+    await tester.pumpAndSettle();
+    expect(find.text('Scan barcode'), findsNothing);
+    expect(find.text('Find product'), findsNothing);
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Half pack · 250 g'));
+    await tester.pump();
+    expect(
+        tester
+            .widget<ChoiceChip>(
+                find.widgetWithText(ChoiceChip, 'Half pack · 250 g'))
+            .selected,
+        isTrue);
+    await tester.tap(find.text('Save meal'));
+    await tester.pumpAndSettle();
+    expect(store.records.single.served!.kcal, 930);
   });
 
   testWidgets('a product added from Scan ends on Today', (tester) async {

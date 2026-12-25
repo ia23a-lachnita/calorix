@@ -161,10 +161,14 @@ class SwissLookup {
   }
 
   /// Swiss Shopping's search answer, or null when it could not be had.
-  Future<Map?> _search(String query, Duration timeout) async {
+  Future<Map?> _search(String query, Duration timeout,
+      {Iterable<String>? chains}) async {
     try {
       final response = await _transport(base.resolve('/api/search-products'),
-          postJson: jsonEncode({'query': query})).timeout(timeout);
+          postJson: jsonEncode({
+            'query': query,
+            if (chains != null) 'chains': [...chains]
+          })).timeout(timeout);
       if (response.statusCode != 200) return null;
       final decoded = jsonDecode(utf8.decode(response.body));
       return decoded is Map && decoded['ok'] == true ? decoded : null;
@@ -194,15 +198,23 @@ class SwissLookup {
 
   Future<ProductLookupResult> search(String text) async {
     // A name search reaches out to the shops when the catalogue is short.
-    final body = await _search(text.trim(), const Duration(seconds: 12));
+    final body = await _search(text.trim(), const Duration(seconds: 12),
+        chains: _labelled);
     if (body == null) {
       return const ProductLookupResult(ProductLookupStatus.unavailable);
     }
+    final byShop = [
+      for (final chain in _labelled)
+        [
+          for (final c in _choices(body))
+            if (c.chain == chain && RegExp(r'^[0-9]{6,14}$').hasMatch(c.id)) c
+        ]
+    ];
+    // In turn, so that one shop's many matches do not push the other's out.
     final choices = [
-      for (final c in _choices(body))
-        if (_labelled.contains(c.chain) &&
-            RegExp(r'^[0-9]{6,14}$').hasMatch(c.id))
-          c
+      for (var i = 0; i < 12; i++)
+        for (final shop in byShop)
+          if (i < shop.length) shop[i]
     ];
     return choices.isEmpty
         ? const ProductLookupResult(ProductLookupStatus.notFound)
