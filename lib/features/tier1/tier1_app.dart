@@ -1415,7 +1415,7 @@ class _RecoveryConsentDialogState extends State<_RecoveryConsentDialog> {
               child: TextButton(
                 key: const ValueKey('recovery-consent-details'),
                 onPressed: () => setState(() => _expanded = !_expanded),
-                child: const Text('Details'),
+                child: Text(_expanded ? 'Hide details' : 'Details'),
               ),
             ),
             if (_expanded) const Text(recoveryConsentDetails),
@@ -3020,6 +3020,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
     setState(() {
       _amountFood = selected;
       _message = null;
+      _productSearching = false;
       _dirty = false;
       _drinkMode = false;
       _showManualPicker = false;
@@ -3029,6 +3030,10 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
   Future<void> _saveManualFood(
       ManualFoodRecord record, Tier1Nutrients nutrients, double grams) async {
     if (_busy) return;
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
     try {
       final before = _meal.served?.kcal;
       await _persist(_meal.edit(foodShortName(record), nutrients,
@@ -3044,6 +3049,8 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
         setState(
             () => _message = 'Could not save. Existing history was preserved.');
       }
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -3505,7 +3512,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
         if (didPop) {
           _cancelProductSearchTimer();
           _productSearchEpoch++;
-        } else if (blank && !showingPicker) {
+        } else if (blank && !showingPicker && !_busy) {
           _returnToManualPicker();
         }
       },
@@ -3553,9 +3560,13 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
             // Keeping the grid mounted preserves its search text and scroll
             // when the amount step goes back to it.
             if (blank)
-              Offstage(
-                offstage: !showingPicker,
-                child: _manualFoodPicker(),
+              ExcludeFocus(
+                excluding: !showingPicker,
+                child: Visibility(
+                  visible: showingPicker,
+                  maintainState: true,
+                  child: _manualFoodPicker(),
+                ),
               ),
             StateFade(
               state: (showingPicker, _amountFood != null, _estimating, summary),

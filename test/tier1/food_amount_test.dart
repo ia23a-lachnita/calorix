@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -41,6 +42,17 @@ class _MemoryStore extends Tier1MealStore {
     if (old == null || old.revision != expected) return false;
     await save(meal);
     return true;
+  }
+}
+
+class _SlowStore extends _MemoryStore {
+  final gate = Completer<void>();
+  int attempts = 0;
+  @override
+  Future<void> save(Tier1Meal meal) async {
+    attempts++;
+    await gate.future;
+    await super.save(meal);
   }
 }
 
@@ -329,6 +341,25 @@ void main() {
         findsOneWidget);
     expect(gramsText(tester), '150');
     expect(addEnabled(tester), isTrue);
+  });
+
+  testWidgets('a double tap saves once and closes only Add food',
+      (tester) async {
+    final store = _SlowStore();
+    await openAddFood(tester, store);
+    await pickFood(tester, 'white rice', 'White rice');
+    final add = find.byKey(const ValueKey('food-amount-add'));
+    await tester.tap(add);
+    await tester.tap(add, warnIfMissed: false);
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.byType(FoodAmountStep), findsOneWidget);
+    store.gate.complete();
+    await tester.pumpAndSettle();
+    expect(store.attempts, 1);
+    expect(store.records, hasLength(1));
+    expect(find.text('Manual entry'), findsOneWidget);
   });
 
   test('reopening the store reads the saved metadata', () async {
