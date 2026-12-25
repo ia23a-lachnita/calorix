@@ -74,12 +74,6 @@ String foodShortName(ManualFoodRecord record) =>
     foodPhotoFor(record)?.name ?? record.description;
 
 /// A built-in food chosen in Add food, as kept in a manual meal's metadata.
-class ManualFoodServing {
-  const ManualFoodServing({required this.record, required this.grams});
-  final ManualFoodRecord record;
-  final double grams;
-}
-
 const manualFoodMetadataKey = 'manualFood';
 
 Map<String, dynamic> manualFoodMetadata(ManualFoodRecord record, double grams) =>
@@ -91,18 +85,10 @@ Map<String, dynamic> manualFoodMetadata(ManualFoodRecord record, double grams) =
 
 /// The catalog food behind a saved manual meal. Missing or malformed metadata
 /// is ignored, so older meals and damaged entries still open.
-ManualFoodServing? manualFoodServing(Map<String, dynamic> metadata) {
+ManualFoodRecord? savedManualFood(Map<String, dynamic> metadata) {
   final value = metadata[manualFoodMetadataKey];
-  if (value is! Map) return null;
-  final id = value['id'];
-  final grams = value['grams'];
-  if (id is! String) return null;
-  final record = manualFood(id);
-  if (record == null) return null;
-  if (grams is! num || !grams.isFinite || grams <= 0 || grams > 5000) {
-    return null;
-  }
-  return ManualFoodServing(record: record, grams: grams.toDouble());
+  final id = value is Map ? value['id'] : null;
+  return id is String ? manualFood(id) : null;
 }
 
 List<ManualFoodRecord> searchManualFoods(String query) {

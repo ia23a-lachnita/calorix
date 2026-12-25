@@ -505,7 +505,7 @@ class Tier1Meal {
     if (name.trim() == this.name && sameNutrition && extraMetadata == null) {
       return this;
     }
-    final Map<String, dynamic> nextMetadata;
+    Map<String, dynamic> nextMetadata;
     if (extraMetadata == null) {
       nextMetadata = sameNutrition
           ? metadata
@@ -517,6 +517,18 @@ class Tier1Meal {
         ..remove('packagedDrink')
         ..remove('barcodeLabel')
         ..addAll(extraMetadata);
+    }
+    // Another name may be another food, so the catalog food and its photo go;
+    // changed totals no longer belong to the grams.
+    final food = nextMetadata['manualFood'];
+    if (extraMetadata == null && food is Map) {
+      nextMetadata = Map<String, dynamic>.from(nextMetadata);
+      if (name.trim() != this.name) {
+        nextMetadata.remove('manualFood');
+      } else {
+        nextMetadata['manualFood'] = Map<String, dynamic>.from(food)
+          ..remove('grams');
+      }
     }
     return _copy(
         name: name.trim(),

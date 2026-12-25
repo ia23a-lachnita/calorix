@@ -26,11 +26,9 @@ HouseholdReference? pieceReferenceFor(ManualFoodRecord record) {
 
 /// Oils, butter, dressings and mayonnaise are used in spoon-sized amounts.
 bool isSmallAmountFood(ManualFoodRecord record) {
-  final name = foodShortName(record).toLowerCase();
-  return name.contains('oil') ||
-      name.contains('butter') ||
-      name.contains('dressing') ||
-      name.contains('mayonnaise');
+  // Whole words: "boiled" is no oil.
+  return RegExp(r'\b(oil|butter|dressing|mayonnaise)\b', caseSensitive: false)
+      .hasMatch(foodShortName(record));
 }
 
 String _formatAmount(double value) => value == value.roundToDouble()
@@ -60,10 +58,12 @@ List<FoodAmountChoice> foodAmountChoices(ManualFoodRecord record) {
   ]);
 }
 
-/// The amount shown when the step opens: 100 g, or one piece for piece foods.
+/// The amount shown when the step opens: 100 g, one piece for piece foods, or
+/// 10 g for foods used by the spoon.
 double initialFoodAmountGrams(ManualFoodRecord record) {
   final piece = pieceReferenceFor(record);
-  return piece == null ? 100 : piece.grams / piece.amount;
+  if (piece != null) return piece.grams / piece.amount;
+  return isSmallAmountFood(record) ? 10 : 100;
 }
 
 /// Positive grams up to 5000. A comma or a point both work as decimal mark.
@@ -89,11 +89,15 @@ class FoodAmountStep extends StatefulWidget {
     required this.record,
     required this.onAdd,
     this.enabled = true,
+    this.message,
   });
 
   final ManualFoodRecord record;
   final void Function(Tier1Nutrients nutrients, double grams) onAdd;
   final bool enabled;
+
+  /// Why the meal could not be saved.
+  final String? message;
 
   @override
   State<FoodAmountStep> createState() => _FoodAmountStepState();
@@ -167,7 +171,6 @@ class _FoodAmountStepState extends State<FoodAmountStep> {
           ],
           textInputAction: TextInputAction.done,
           onChanged: (_) => setState(() {}),
-          onSubmitted: (_) => _add(),
           decoration: InputDecoration(
             labelText: 'Amount (g)',
             errorText: grams == null ? foodAmountLimitMessage : null,
@@ -192,6 +195,11 @@ class _FoodAmountStepState extends State<FoodAmountStep> {
         const SizedBox(height: 16),
         _AmountResult(nutrients: nutrients),
         const SizedBox(height: 16),
+        if (widget.message != null) ...[
+          Text(widget.message!,
+              style: TextStyle(color: theme.colorScheme.error)),
+          const SizedBox(height: 8),
+        ],
         FilledButton(
           key: const ValueKey('food-amount-add'),
           onPressed: widget.enabled && grams != null ? _add : null,

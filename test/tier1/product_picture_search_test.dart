@@ -296,7 +296,7 @@ void main() {
     expect(find.text('Migros and Coop'), findsOneWidget);
     expect(
         find.text(
-            'Sent to Swiss Shopping; pictures from the shops.'),
+            'Your search goes to Swiss Shopping; pictures come from the shops.'),
         findsOneWidget);
     expect(find.text('Alnatura Reiswaffeln Bio'), findsOneWidget);
     expect(find.text('Migros · 500 g'), findsOneWidget);

@@ -9,8 +9,8 @@ const _unavailable = 'Saved photo is unavailable';
 /// The built-in food's photo for a manual meal that has no photo of its own.
 FoodPhoto? mealFoodPhoto(Tier1Meal meal) {
   if (meal.photoPath != null) return null;
-  final serving = manualFoodServing(meal.metadata);
-  return serving == null ? null : foodPhotoFor(serving.record);
+  final food = savedManualFood(meal.metadata);
+  return food == null ? null : foodPhotoFor(food);
 }
 
 /// A meal row's leading square: its photo, or an icon tile of the same size so

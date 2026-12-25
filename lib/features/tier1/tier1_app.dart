@@ -2942,7 +2942,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
               Text('Migros and Coop', style: theme.textTheme.titleMedium),
               const SizedBox(height: 4),
               Text(
-                'Sent to Swiss Shopping; pictures from the shops.',
+                'Your search goes to Swiss Shopping; pictures come from the shops.',
                 style: theme.textTheme.bodySmall
                     ?.copyWith(color: scheme.onSurfaceVariant),
               ),
@@ -3019,6 +3019,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
     _productSearchEpoch++;
     setState(() {
       _amountFood = selected;
+      _message = null;
       _dirty = false;
       _drinkMode = false;
       _showManualPicker = false;
@@ -3567,6 +3568,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                           child: FoodAmountStep(
                             record: _amountFood!,
                             enabled: !_busy,
+                            message: _message,
                             onAdd: (nutrients, grams) =>
                                 _saveManualFood(_amountFood!, nutrients, grams),
                           ),

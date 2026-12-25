@@ -44,6 +44,15 @@ class _MemoryStore extends Tier1MealStore {
   }
 }
 
+class _FailingStore extends _MemoryStore {
+  int attempts = 0;
+  @override
+  Future<void> save(Tier1Meal meal) async {
+    attempts++;
+    throw const FileSystemException('full');
+  }
+}
+
 const riceId = 'usda:168878';
 const eggId = 'usda:173424';
 final rice = manualFood(riceId)!;
@@ -134,6 +143,11 @@ void main() {
     ]) {
       expect(labels(manualFood(id)!), ['5 g', '10 g', '15 g', '30 g'],
           reason: id);
+      expect(initialFoodAmountGrams(manualFood(id)!), 10, reason: id);
+    }
+    // "boiled" is no oil.
+    for (final food in searchManualFoods('boiled')) {
+      expect(isSmallAmountFood(food), isFalse, reason: food.id);
     }
   });
 
@@ -298,6 +312,25 @@ void main() {
     });
   });
 
+  testWidgets('Done only closes the keyboard; a failed save says so',
+      (tester) async {
+    final store = _FailingStore();
+    await openAddFood(tester, store);
+    await pickFood(tester, 'white rice', 'White rice');
+    await tester.enterText(
+        find.byKey(const ValueKey('food-amount-input')), '150');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(store.attempts, 0);
+    await tester.tap(find.byKey(const ValueKey('food-amount-add')));
+    await tester.pumpAndSettle();
+    expect(store.attempts, 1);
+    expect(find.text('Could not save. Existing history was preserved.'),
+        findsOneWidget);
+    expect(gramsText(tester), '150');
+    expect(addEnabled(tester), isTrue);
+  });
+
   test('reopening the store reads the saved metadata', () async {
     final root = await Directory.systemTemp.createTemp('food-amount-reopen-');
     addTearDown(() => root.delete(recursive: true));
@@ -314,10 +347,7 @@ void main() {
     ));
 
     final reopened = (await Tier1MealStore(root).load()).single;
-    final serving = manualFoodServing(reopened.metadata);
-    expect(serving, isNotNull);
-    expect(serving!.record.id, riceId);
-    expect(serving.grams, 150);
+    expect(savedManualFood(reopened.metadata)?.id, riceId);
     expect(mealFoodPhoto(reopened)?.asset, foodPhotos[riceId]!.asset);
     expect(reopened.metadata['manualFood'], {
       'id': riceId,
@@ -366,32 +396,27 @@ void main() {
       'catalog': manualFoodCatalogVersion,
     });
 
-    final edited = loaded.edit('Lunch rice', Tier1Nutrients(kcal: 200), at: at);
-    expect(edited.name, 'Lunch rice');
-    expect(edited.metadata['manualFood'], {
-      'id': riceId,
-      'grams': 150.0,
-      'catalog': manualFoodCatalogVersion,
-    });
-    expect(manualFoodServing(edited.metadata)!.record.id, riceId);
+    // Other totals keep the food and its photo, but not the grams.
+    final edited = loaded.edit('White rice', Tier1Nutrients(kcal: 200), at: at);
+    expect(edited.metadata['manualFood'],
+        {'id': riceId, 'catalog': manualFoodCatalogVersion});
+    expect(savedManualFood(edited.metadata)!.id, riceId);
+    // Another name may be another food: no rice photo beside a pizza.
+    final renamed = edited.edit('Pizza', edited.served!, at: at);
+    expect(renamed.metadata.containsKey('manualFood'), isFalse);
   });
 
   test('malformed manualFood metadata is ignored', () {
-    expect(manualFoodServing(const {}), isNull);
-    expect(manualFoodServing(const {'manualFood': 'damaged'}), isNull);
+    expect(savedManualFood(const {}), isNull);
+    expect(savedManualFood(const {'manualFood': 'damaged'}), isNull);
     expect(
-        manualFoodServing(const {
+        savedManualFood(const {
           'manualFood': {'id': 'usda:missing', 'grams': 100}
         }),
         isNull);
     expect(
-        manualFoodServing(const {
-          'manualFood': {'id': riceId, 'grams': 'lots'}
-        }),
-        isNull);
-    expect(
-        manualFoodServing(const {
-          'manualFood': {'id': riceId, 'grams': 0}
+        savedManualFood(const {
+          'manualFood': {'id': 7}
         }),
         isNull);
 
@@ -417,7 +442,7 @@ void main() {
     expect(mealFoodPhoto(damagedLoaded), isNull);
   });
 
-  testWidgets('editing a saved built-in meal keeps working and keeps metadata',
+  testWidgets('a saved built-in meal can still be edited',
       (tester) async {
     final store = _MemoryStore();
     await openAddFood(tester, store);
@@ -431,8 +456,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Edit totals'));
     await tester.pumpAndSettle();
-    await tester.enterText(
-        find.widgetWithText(TextFormField, 'Meal name'), 'Lunch rice');
     await tester.enterText(
         find.widgetWithText(TextFormField, 'Calories (kcal)'), '200');
     tester.testTextInput.hide();
@@ -448,13 +471,9 @@ void main() {
     await tester.pumpAndSettle();
 
     final saved = store.records.single;
-    expect(saved.name, 'Lunch rice');
+    expect(saved.name, 'White rice');
     expect(saved.served!.kcal, 200);
-    expect(saved.metadata['manualFood'], {
-      'id': riceId,
-      'grams': 100.0,
-      'catalog': manualFoodCatalogVersion,
-    });
+    expect(savedManualFood(saved.metadata)?.id, riceId);
     expect(tester.takeException(), isNull);
   });
 

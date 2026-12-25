@@ -67,7 +67,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Olive oil'));
     await tester.pumpAndSettle();
-    expect(find.text('884 kcal'), findsOneWidget);
+    expect(find.text('88 kcal'), findsOneWidget);
     expect(find.text('5 g'), findsOneWidget);
     expect(find.text('30 g'), findsOneWidget);
   });
