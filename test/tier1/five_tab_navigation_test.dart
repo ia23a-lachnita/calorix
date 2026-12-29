@@ -15,8 +15,8 @@ class _Store extends Tier1MealStore {
 }
 
 const _tabKeys = [
-  'nav-item-today',
   'nav-item-history',
+  'nav-item-today',
   'nav-item-scan',
   'nav-item-goals',
   'nav-item-ai',
@@ -38,7 +38,7 @@ Future<FakeCameraService> _start(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('five nav items appear in order Today, History, Scan, Goals, AI',
+  testWidgets('five nav items appear in order History, Today, Scan, Goals, AI',
       (tester) async {
     await _start(tester);
     for (final key in _tabKeys) {
@@ -65,10 +65,10 @@ void main() {
     final camera = await _start(tester);
     await tester.tap(find.byKey(const ValueKey('nav-item-today')));
     await tester.pumpAndSettle();
-    expect(_page(tester), closeTo(0, 0.01));
+    expect(_page(tester), closeTo(1, 0.01));
     await tester.tap(find.byKey(const ValueKey('nav-item-history')));
     await tester.pumpAndSettle();
-    expect(_page(tester), closeTo(1, 0.01));
+    expect(_page(tester), closeTo(0, 0.01));
     await tester.tap(find.byKey(const ValueKey('nav-item-goals')));
     await tester.pumpAndSettle();
     expect(_page(tester), closeTo(3, 0.01));

@@ -187,7 +187,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 80));
-    final banner = find.byKey(const ValueKey('history-error-motion-0'));
+    final banner = find.byKey(const ValueKey('history-error-motion-1'));
     expect(banner, findsOneWidget);
     final partialHeight = tester.getSize(banner).height;
     expect(partialHeight, greaterThan(0));

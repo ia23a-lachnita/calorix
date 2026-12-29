@@ -53,6 +53,7 @@ class CalorixBottomNav extends StatelessWidget {
     required this.isDark,
     this.floating = false,
     this.raisedScan = true,
+    this.todayBesideScan = false,
   });
 
   final int currentIndex;
@@ -60,6 +61,9 @@ class CalorixBottomNav extends StatelessWidget {
   final bool isDark;
   final bool floating;
   final bool raisedScan;
+
+  /// History, Today, Scan instead of Today, History, Scan.
+  final bool todayBesideScan;
 
   static const _navTopPadding = 14.0;
   static const _navRowHeight = 51.0;
@@ -88,6 +92,8 @@ class CalorixBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final items =
+        todayBesideScan ? [_items[1], _items[0], ..._items.skip(2)] : _items;
     final activeColor =
         isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight;
     final inactiveColor = floating
@@ -165,8 +171,8 @@ class CalorixBottomNav extends StatelessWidget {
               height: _navRowHeight,
               child: Row(
                 key: const Key('nav-items-row'),
-                children: List.generate(_items.length, (index) {
-                  final item = _items[index];
+                children: List.generate(items.length, (index) {
+                  final item = items[index];
                   if (raisedScan && item.icon == _NavIconType.scan) {
                     return const Expanded(
                       child: SizedBox(key: Key('nav-item-scan-placeholder')),
