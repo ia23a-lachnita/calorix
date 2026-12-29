@@ -259,7 +259,7 @@ void main() {
     expect(cloud.calls, 0);
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();
-    expect(find.byKey(const ValueKey('tab-content-0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tab-content-1')), findsOneWidget);
     expect(find.text('Take photo'), findsNothing);
     expect(t.takeException(), isNull);
   });

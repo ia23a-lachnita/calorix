@@ -506,7 +506,7 @@ void main() {
     await tester.tap(find.text('Save meal'));
     await tester.pumpAndSettle();
     expect(store.records, hasLength(1));
-    expect(find.byKey(const ValueKey('tab-content-0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tab-content-1')), findsOneWidget);
     expect(find.text('Take photo'), findsNothing);
   });
 

@@ -94,15 +94,16 @@ void main() {
     await tester.dragFrom(const Offset(60, 400), const Offset(270, 0));
     await tester.pumpAndSettle();
     expect(_selected(tester, 2), isTrue);
-    // Scan(2) backward to History(1).
+    // Scan(2) backward to Today(1).
     await tester.dragFrom(const Offset(60, 400), const Offset(270, 0));
     await tester.pumpAndSettle();
     expect(_selected(tester, 1), isTrue);
-    expect(find.byTooltip('Previous period').hitTestable(), findsOneWidget);
-    // History(1) backward to Today(0).
+    expect(find.byTooltip('Previous day').hitTestable(), findsOneWidget);
+    // Today(1) backward to History(0).
     await tester.dragFrom(const Offset(60, 400), const Offset(270, 0));
     await tester.pumpAndSettle();
     expect(_selected(tester, 0), isTrue);
+    expect(find.byTooltip('Previous period').hitTestable(), findsOneWidget);
     // Backward again stays bounded at the first tab.
     await tester.dragFrom(const Offset(60, 400), const Offset(270, 0));
     await tester.pumpAndSettle();
@@ -114,13 +115,13 @@ void main() {
       (tester) async {
     final camera = await _start(tester);
     final pager = tester.widget<PageView>(find.byType(PageView)).controller!;
-    await tester.tap(find.text('Today').last);
+    await tester.tap(find.text('History').last);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 80));
     expect(pager.page, allOf(greaterThan(0), lessThan(2)));
     await tester.pumpAndSettle();
     expect(_selected(tester, 0), isTrue);
-    await tester.tap(find.text('History'));
+    await tester.tap(find.text('Today').last);
     await tester.pumpAndSettle();
     expect(_selected(tester, 1), isTrue);
     expect(camera.captureCount, 0);
@@ -133,7 +134,7 @@ void main() {
     await tester.drag(
         find.byKey(const PageStorageKey('tier1-today')), const Offset(0, -440));
     await tester.pumpAndSettle();
-    expect(_selected(tester, 0), isTrue);
+    expect(_selected(tester, 1), isTrue);
     expect(tester.takeException(), isNull);
   });
 
@@ -153,7 +154,7 @@ void main() {
     final pager =
         tester.widget<PageView>(find.byType(PageView, skipOffstage: false));
     // Opening from Scan prepares Today behind the editor.
-    expect(pager.controller!.page, 0);
+    expect(pager.controller!.page, 1);
     expect(tester.takeException(), isNull);
   });
 
@@ -166,10 +167,10 @@ void main() {
     await tester.tap(find.text('Today').last);
     await tester.pump();
     final pager = tester.widget<PageView>(find.byType(PageView));
-    expect(pager.controller!.page, 0);
+    expect(pager.controller!.page, 1);
     await tester.tap(find.text('History'));
     await tester.pump();
-    expect(pager.controller!.page, 1);
+    expect(pager.controller!.page, 0);
   });
   testWidgets(
       'changing remove animations at runtime snaps the next released swipe',

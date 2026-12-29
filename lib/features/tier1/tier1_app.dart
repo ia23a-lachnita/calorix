@@ -121,6 +121,9 @@ class Tier1App extends StatelessWidget {
                       : FirebaseTier1Cloud(initializeCloud!)))));
 }
 
+/// Tab positions; Today sits beside Scan (2), History at the far left.
+const _historyTab = 0, _todayTab = 1;
+
 class _Tier1Home extends StatefulWidget {
   const _Tier1Home(
       {this.store,
@@ -516,7 +519,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
       void covered(AnimationStatus status) {
         if (route.offstage || status != AnimationStatus.completed) return;
         route.animation?.removeStatusListener(covered);
-        if (mounted && _tab == 2) _selectTab(0, immediate: true);
+        if (mounted && _tab == 2) _selectTab(_todayTab, immediate: true);
       }
 
       route.animation?.addStatusListener(covered);
@@ -538,7 +541,10 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
         bool result(Tier1Meal m) => m.id == meal.id || !before.contains(m.id);
         final kept = _meals.any(result);
         final today = _todayMeals.any(result);
-        if (fromScan) _selectTab(!kept ? 2 : (today ? 0 : 1), immediate: true);
+        if (fromScan) {
+          _selectTab(!kept ? 2 : (today ? _todayTab : _historyTab),
+              immediate: true);
+        }
       }
     } catch (_) {
       if (mounted) {
@@ -820,7 +826,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
             right: 20,
             child: TextButton(
                 key: const ValueKey('scan-today-summary'),
-                onPressed: () => _selectTab(0),
+                onPressed: () => _selectTab(_todayTab),
                 style: TextButton.styleFrom(
                     foregroundColor: Theme.of(context).colorScheme.onSurface,
                     backgroundColor:
@@ -889,7 +895,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
                     child: IconButton(
                         tooltip: 'Recent meals',
                         style: chip,
-                        onPressed: _busy ? null : () => _selectTab(1),
+                        onPressed: _busy ? null : () => _selectTab(_historyTab),
                         icon: const Icon(Icons.history))),
               Align(
                 alignment: Alignment.topCenter,
@@ -1065,7 +1071,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
       if (!mounted) return;
       if (saved == true) {
         await _refresh();
-        if (mounted) _selectTab(0, immediate: true);
+        if (mounted) _selectTab(_todayTab, immediate: true);
       }
     } finally {
       _barcodeOpen = false;
@@ -1091,7 +1097,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
                 tooltip: 'Profile',
                 icon: const Icon(Icons.person_outline),
                 onPressed: _openProfile),
-            if (tab == 1)
+            if (tab == _historyTab)
               IconButton(
                   tooltip: 'Export measurements',
                   onPressed: _store == null || _error != null
@@ -1124,7 +1130,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
 
   Widget _tabContent(int tab) {
     if (_store == null) return const Center(child: CircularProgressIndicator());
-    if (tab == 0) {
+    if (tab == _todayTab) {
       return DashboardToday(
           meals: _meals,
           now: widget.clock.now(),
@@ -1133,7 +1139,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
           onEditTargets: _editTargets,
           onScan: () => _selectTab(2));
     }
-    if (tab == 1) {
+    if (tab == _historyTab) {
       return DashboardHistory(
           meals: _meals,
           now: widget.clock.now(),
@@ -1228,6 +1234,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
           bottomNavigationBar: CalorixBottomNav(
               currentIndex: _tab,
               raisedScan: false,
+              todayBesideScan: true,
               onTap: _selectTab,
               isDark: Theme.of(context).brightness == Brightness.dark,
               floating: _tab == 2),
