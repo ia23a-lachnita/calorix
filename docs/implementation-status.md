@@ -1,3 +1,22 @@
+## Hold from any app, release for the photo — 2026-12-31
+
+**Verified on the Samsung (Android 13)** with the [signed build](https://github.com/ia23a-lachnita/calorix/actions/runs/52855161776) of `52c5ec5` (`55641c62…`), full CI suite green.
+
+- Profile has "Hold to capture from any app", off by default. It needs Android's "Appear on top" permission and shows a slim handle at the right edge.
+- Holding opened the live camera while the same touch continued; releasing took one photo; sliding away took none; a 0.25 s hold only opened the camera.
+- It worked with Profile open, with a saved meal open, with the app closed, and after a reinstall in a fresh process. Camera ready after about 0.2 s (process alive) and 0.7 s (fresh process), read from the system log.
+- Test photos were deleted, and the switch and the permission were turned off again.
+
+**Design.** `HoldCaptureService` (foreground, `specialUse`) owns the overlay and the touch, and starts the activity; the visible overlay is what allows this from the background. A photo needs a live preview before the release. A page without unsaved input closes itself; unsaved input stays and a hint appears.
+
+**Limits.** Android hides the handle in Settings and on the lock screen, and requires a permanent notification. The permission page lists all apps from Android 11 on, so Ravlo has to be found there.
+
+**Not checked on a phone.** A restart of the phone, Android 14 or later, landscape, and Samsung's battery restrictions.
+
+### Editing attempts
+
+2026-12-30 · subq-savant-1.5 through the Codex tool · Hold to capture: finished in about 30 min with a report. The host made clean pages close themselves, which the brief had wrongly excluded. Review found a hold lost during the gallery check at startup and two service lifecycle gaps; all fixed.
+
 ## Portions in slices, pieces and shares — 2026-12-30
 
 **Verified on the Samsung** with the [signed build](https://github.com/ia23a-lachnita/calorix/actions/runs/52843575165) of `58f3004` (`b4348f6e…`), full CI suite green. `analyzeTier1Meal` and `recoverTier1Meal` were deployed from the same commit.
