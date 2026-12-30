@@ -5,6 +5,7 @@ import 'features/tier1/estimate_alerts.dart';
 import 'features/tier1/estimate_recovery.dart';
 import 'features/tier1/estimate_schedule.dart';
 import 'features/tier1/estimate_signal.dart';
+import 'features/tier1/hold_capture.dart';
 import 'features/tier1/local_meal_store.dart';
 import 'features/tier1/meal_sharing.dart';
 import 'features/tier1/tier1_app.dart';
@@ -90,6 +91,7 @@ void main() async {
       initializeCloud: _initializePhotoCloud,
       alerts: Platform.isAndroid ? _alerts : null,
       estimateReady: Platform.isAndroid ? estimateReadySignals() : null,
+      holdCapture: Platform.isAndroid ? HoldCaptureChannel() : null,
       cloud: Platform.isAndroid ? _photoCloud() : null,
       sharing: Platform.isAndroid
           ? MealSharing(FirebaseMealShareApi(_initializePhotoCloud))

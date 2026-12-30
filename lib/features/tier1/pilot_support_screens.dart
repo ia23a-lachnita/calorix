@@ -9,6 +9,7 @@ import 'estimate_alerts.dart';
 import 'local_meal.dart';
 import 'meal_sharing.dart';
 import 'manual_nutrient_catalog.dart';
+import 'hold_capture.dart';
 import 'targets.dart';
 
 /// Local-pilot companion to the handoff's AI screen. No model is invoked here.
@@ -221,6 +222,7 @@ class PilotProfileScreen extends StatelessWidget {
     this.alerts,
     this.sendPhotos,
     this.onSendPhotosChanged,
+    this.holdCapture,
     this.sharing,
     this.clock,
     this.meals = const [],
@@ -230,6 +232,7 @@ class PilotProfileScreen extends StatelessWidget {
   final ValueChanged<ThemeMode> onThemeChanged;
   final VoidCallback? onGoals;
   final EstimateAlerts? alerts;
+  final HoldCapture? holdCapture;
   final Tier1SendPhotosStore? sendPhotos;
   final ValueChanged<bool>? onSendPhotosChanged;
   final MealSharing? sharing;
@@ -351,6 +354,10 @@ class PilotProfileScreen extends StatelessWidget {
               _Card(
                   child: _SendPhotosPreference(sendPhotos!,
                       onChanged: onSendPhotosChanged)),
+              const SizedBox(height: 10),
+            ],
+            if (holdCapture != null) ...[
+              _HoldCapturePreference(holdCapture!),
               const SizedBox(height: 10),
             ],
             if (sharing != null) ...[
@@ -648,6 +655,132 @@ class _SendPhotosPreferenceState extends State<_SendPhotosPreference> {
         value: _enabled,
         onChanged: _busy ? null : _change,
       );
+}
+
+class _HoldCapturePreference extends StatefulWidget {
+  const _HoldCapturePreference(this.holdCapture);
+  final HoldCapture holdCapture;
+
+  @override
+  State<_HoldCapturePreference> createState() => _HoldCapturePreferenceState();
+}
+
+class _HoldCapturePreferenceState extends State<_HoldCapturePreference>
+    with WidgetsBindingObserver {
+  bool _supported = false;
+  bool _enabled = false;
+  bool _busy = true;
+  bool _awaitingPermission = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    HoldCaptureStatus status;
+    try {
+      status = await widget.holdCapture.status();
+    } catch (_) {
+      status = HoldCaptureStatus.unsupported;
+    }
+    if (!mounted) return;
+    setState(() {
+      _supported = status.supported;
+      _enabled = status.supported && status.permitted && status.enabled;
+      _busy = false;
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _awaitingPermission) {
+      unawaited(_finishPermissionEnable());
+    }
+  }
+
+  Future<void> _finishPermissionEnable() async {
+    if (!_awaitingPermission) return;
+    HoldCaptureStatus status;
+    try {
+      status = await widget.holdCapture.status();
+    } catch (_) {
+      return;
+    }
+    if (!mounted || !_awaitingPermission) return;
+    if (!status.permitted) {
+      setState(() {
+        _enabled = false;
+        _awaitingPermission = false;
+      });
+      return;
+    }
+    _awaitingPermission = false;
+    await _set(true);
+  }
+
+  Future<void> _change(bool value) async {
+    if (value) {
+      HoldCaptureStatus status;
+      try {
+        status = await widget.holdCapture.status();
+      } catch (_) {
+        status = HoldCaptureStatus.unsupported;
+      }
+      if (!mounted) return;
+      if (!status.permitted) {
+        _awaitingPermission = true;
+        _enabled = false;
+        setState(() {});
+        await widget.holdCapture.openPermission();
+        return;
+      }
+    }
+    await _set(value);
+  }
+
+  Future<void> _set(bool value) async {
+    setState(() => _busy = true);
+    var saved = false;
+    try {
+      saved = await widget.holdCapture.setEnabled(value);
+    } catch (_) {
+      try {
+        saved = (await widget.holdCapture.status()).enabled;
+      } catch (_) {
+        saved = false;
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _enabled = value && saved;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_supported) return const SizedBox.shrink();
+    return _Card(
+      child: SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Hold to capture from any app',
+            style: TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: const Text(
+            'A small handle at the screen edge. Hold it to open the camera, release to take the photo.'),
+        value: _enabled,
+        onChanged: _busy ? null : _change,
+      ),
+    );
+  }
 }
 
 class _MealSharingPreference extends StatefulWidget {

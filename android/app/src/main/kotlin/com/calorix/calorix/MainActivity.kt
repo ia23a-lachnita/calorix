@@ -13,8 +13,14 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
 
+    companion object {
+        @Volatile
+        var isResumed: Boolean = false
+    }
+
     private var mealExport: MealExportHandler? = null
     private var barcodeScanner: BarcodeScannerHandler? = null
+    private var holdCapture: HoldCaptureHandler? = null
 
     private val channelName = "com.calorix.calorix/system_ui"
     private val estimateOfflineHintChannelName = "com.calorix.calorix/estimate_offline_hint"
@@ -26,6 +32,8 @@ class MainActivity : FlutterActivity() {
         mealExport = MealExportHandler(this, flutterEngine.dartExecutor.binaryMessenger)
         barcodeScanner?.close()
         barcodeScanner = BarcodeScannerHandler(this, flutterEngine.dartExecutor.binaryMessenger)
+        holdCapture?.close()
+        holdCapture = HoldCaptureHandler(this, flutterEngine.dartExecutor.binaryMessenger)
 
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
@@ -62,14 +70,29 @@ class MainActivity : FlutterActivity() {
         barcodeScanner = null
         mealExport?.close()
         mealExport = null
+        holdCapture?.close()
+        holdCapture = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
+    override fun onResume() {
+        super.onResume()
+        isResumed = true
+    }
+
+    override fun onPause() {
+        isResumed = false
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        isResumed = false
         barcodeScanner?.close()
         barcodeScanner = null
         mealExport?.close()
         mealExport = null
+        holdCapture?.close()
+        holdCapture = null
         super.onDestroy()
     }
 

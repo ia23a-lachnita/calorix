@@ -48,6 +48,7 @@ import 'gallery_photo.dart';
 import 'pilot_flash_control.dart';
 import 'pilot_support_screens.dart';
 import 'pilot_theme.dart';
+import 'hold_capture.dart';
 
 // Presentation only: the original model doubles remain the saved values.
 String _displayNutrient(double? value) {
@@ -103,8 +104,10 @@ class Tier1App extends StatelessWidget {
       this.sharing,
       this.clock,
       this.workflow,
-      this.elapsedMilliseconds});
+      this.elapsedMilliseconds,
+      this.holdCapture});
   final Tier1MealStore? store;
+  final HoldCapture? holdCapture;
   final Tier1SendPhotosStore? sendPhotos;
   final MealSharing? sharing;
   final Clock? clock;
@@ -136,6 +139,7 @@ class Tier1App extends StatelessWidget {
               clock: clock ?? RealClock(),
               workflow: workflow,
               elapsedMilliseconds: elapsedMilliseconds,
+              holdCapture: holdCapture,
               correction: correction ?? (initializeCloud == null ? null : FirebaseTier1CorrectionService(initializeCloud!)),
               cloud: cloud ??
                   (initializeCloud == null
@@ -159,8 +163,10 @@ class _Tier1Home extends StatefulWidget {
       this.correction,
       this.workflow,
       this.elapsedMilliseconds,
+      this.holdCapture,
       required this.clock});
   final Tier1MealStore? store;
+  final HoldCapture? holdCapture;
   final Tier1SendPhotosStore? sendPhotos;
   final MealSharing? sharing;
   final Clock clock;
@@ -208,10 +214,20 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
   bool _mealsLoaded = false;
   int _lifecycleEpoch = 0;
   _CaptureFlight? _captureFlight;
+  StreamSubscription<HoldGesture>? _holdSubscription;
+  HoldGesture? _holdGesture;
+  HoldGesture? _pendingHoldGesture;
+  final Set<String> _holdFinishedIds = <String>{};
+  String? _holdIgnoredId;
+  bool _holdWaiting = false;
+  Route<void>? _profileRoute;
+  bool _holdPreviewVisible = false;
+  bool _cameraReady = false;
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _holdSubscription = widget.holdCapture?.gestures.listen(_onHoldGesture);
     unawaited(_initialize());
   }
 
@@ -225,6 +241,173 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
       unawaited(_pages.animateToPage(index,
           duration: Motion.medium, curve: Motion.curve));
     }
+  }
+
+  Future<void> _loadCurrentHoldGesture() async {
+    final hold = widget.holdCapture;
+    if (hold == null) return;
+    final current = await hold.current();
+    if (!mounted || current == null) return;
+    _handleHoldGesture(current);
+  }
+
+  void _drainPendingHoldGesture() {
+    final pending = _pendingHoldGesture;
+    _pendingHoldGesture = null;
+    final closedPage = _holdWaiting;
+    _holdWaiting = false;
+    if (pending == null) return;
+    // Released while the page was closing: the camera is still wanted.
+    if (closedPage && pending.phase == HoldGesturePhase.released) {
+      _selectTab(2, immediate: true);
+    }
+    _handleHoldGesture(pending);
+  }
+
+  /// The routes above Home settle with the next frame.
+  void _drainHoldAfterFrame() {
+    if (!_holdWaiting || !mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _drainPendingHoldGesture();
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  /// Closes a page that has nothing to lose, so the camera can show.
+  bool _leavePageForHold() {
+    if (_openingMeal) {
+      if (_editorKey?.currentState?._canLeave != true) return false;
+      Navigator.of(context).pop();
+      return true; // _open drains the gesture once the page is gone.
+    }
+    if (_profileRoute?.isCurrent != true) return false;
+    Navigator.of(context).pop();
+    return true;
+  }
+
+  void _onHoldGesture(HoldGesture gesture) {
+    if (!mounted) return;
+    if (_initializing || _store == null || _holdWaiting) {
+      _pendingHoldGesture = gesture;
+      return;
+    }
+    _handleHoldGesture(gesture);
+  }
+
+  void _rememberHoldFinished(String id) {
+    _holdFinishedIds.add(id);
+    if (_holdFinishedIds.length > 8) {
+      _holdFinishedIds.remove(_holdFinishedIds.first);
+    }
+  }
+
+  bool _canStartHoldGesture() =>
+      mounted &&
+      _store != null &&
+      _error == null &&
+      !_busy &&
+      !_openingMeal &&
+      !_barcodeOpen &&
+      ModalRoute.isCurrentOf(context) == true;
+
+  void _handleHoldGesture(HoldGesture gesture) {
+    if (!mounted) return;
+    if (_holdIgnoredId != null) {
+      if (gesture.id == _holdIgnoredId) {
+        if (gesture.phase != HoldGesturePhase.holding) {
+          _holdIgnoredId = null;
+          _rememberHoldFinished(gesture.id);
+        }
+        return;
+      }
+      _holdIgnoredId = null;
+    }
+
+    if (gesture.phase == HoldGesturePhase.holding) {
+      if (_holdFinishedIds.contains(gesture.id)) return;
+      final active = _holdGesture;
+      if (active != null &&
+          active.id == gesture.id &&
+          active.phase == HoldGesturePhase.holding) {
+        if (active.armed != gesture.armed) {
+          setState(() => _holdGesture = gesture);
+        }
+        return;
+      }
+      if (!_canStartHoldGesture()) {
+        if (_leavePageForHold()) {
+          _pendingHoldGesture = gesture;
+          _holdWaiting = true;
+          if (!_openingMeal) _drainHoldAfterFrame();
+          return;
+        }
+        _holdIgnoredId = gesture.id;
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Finish or close this first, then hold again.')));
+        return;
+      }
+      // The frame this asks for also runs the preview check below.
+      setState(() {
+        _holdGesture = gesture;
+        _holdPreviewVisible = false;
+      });
+      _selectTab(2, immediate: true);
+      if (!_cameraReady) unawaited(_prepareCamera());
+      _scheduleHoldPreviewCheck();
+      return;
+    }
+
+    if (_holdFinishedIds.contains(gesture.id)) return;
+    _rememberHoldFinished(gesture.id);
+    final active = _holdGesture;
+    final wasActive = active?.id == gesture.id;
+    final mayCapture = wasActive &&
+        gesture.phase == HoldGesturePhase.released &&
+        gesture.armed &&
+        _holdPreviewVisible &&
+        _isForeground;
+    if (wasActive) {
+      setState(() {
+        _holdGesture = null;
+        _holdPreviewVisible = false;
+      });
+    }
+    if (mayCapture) unawaited(_capture());
+  }
+
+  bool _holdPreviewIsVisible() {
+    if (!mounted ||
+        _tab != 2 ||
+        ModalRoute.isCurrentOf(context) != true ||
+        !_isForeground ||
+        !_cameraReady ||
+        _cameraWarning != null) {
+      return false;
+    }
+    if (_camera is DeviceCameraService) {
+      return _camera.previewController?.value.isInitialized == true;
+    }
+    return true;
+  }
+
+  void _scheduleHoldPreviewCheck() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _holdPreviewVisible) return;
+      final gesture = _holdGesture;
+      if (gesture == null || gesture.phase != HoldGesturePhase.holding) return;
+      if (_holdPreviewIsVisible()) {
+        setState(() => _holdPreviewVisible = true);
+      }
+    });
+  }
+
+  void _endHoldForBackground() {
+    final gesture = _holdGesture;
+    if (gesture == null) return;
+    _rememberHoldFinished(gesture.id);
+    _holdGesture = null;
+    _holdPreviewVisible = false;
+    if (mounted) setState(() {});
   }
 
   Future<void> _initialize() async {
@@ -250,6 +433,8 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
         _readySubscription = widget.estimateReady?.listen(_workerReady);
         unawaited(widget.alerts?.listen((id) => unawaited(_openAlert(id))));
         setState(() => _initializing = false);
+        _drainPendingHoldGesture();
+        unawaited(_loadCurrentHoldGesture());
       }
     } catch (_) {
       if (mounted) {
@@ -308,12 +493,18 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
         await (_camera as CameraLifecycleService).resume();
       }
       if (mounted) {
-        setState(() => _cameraWarning = granted ? null : _cameraAccessOff);
+        setState(() {
+          _cameraReady = granted;
+          _cameraWarning = granted ? null : _cameraAccessOff;
+        });
+        if (granted) _scheduleHoldPreviewCheck();
       }
     } catch (_) {
       if (mounted) {
-        setState(() =>
-            _cameraWarning = 'Camera unavailable. Manual entry still works.');
+        setState(() {
+          _cameraReady = false;
+          _cameraWarning = 'Camera unavailable. Manual entry still works.';
+        });
       }
     }
   }
@@ -398,6 +589,9 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
       _lifecycleEpoch++;
+      _cameraReady = false;
+      _holdPreviewVisible = false;
+      if (state == AppLifecycleState.paused) _endHoldForBackground();
       final flight = _captureFlight;
       if (flight != null) _finishCaptureFlight(flight);
     }
@@ -419,6 +613,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
     _captureFlight?.clear();
     _captureFlight = null;
     unawaited(_readySubscription?.cancel());
+    unawaited(_holdSubscription?.cancel());
     widget.alerts?.dispose();
     _pages.dispose();
     if (_camera is CameraLifecycleService) {
@@ -445,6 +640,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
     } finally {
       _editorKey = null;
       _openingMeal = false;
+      _drainHoldAfterFrame();
       // The first yes is given in the editor; Scan must not claim otherwise.
       if (mounted) unawaited(_readSendPhotos());
     }
@@ -848,6 +1044,53 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
                                       style: Theme.of(context)
                                           .textTheme
                                           .titleLarge))))))),
+      if (_holdGesture case final hold?)
+        Positioned(
+            left: 20,
+            right: 20,
+            top: hasTodaySummary ? 96 : 16,
+            child: IgnorePointer(
+                child: Semantics(
+                    liveRegion: true,
+                    container: true,
+                    label: hold.armed
+                        ? 'Release to take the photo. Slide away to cancel'
+                        : 'Release to cancel',
+                    child: DecoratedBox(
+                        key: const ValueKey('hold-capture-overlay'),
+                        decoration: BoxDecoration(
+                            color: scheme.surface.withValues(alpha: .94),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: scheme.outlineVariant)),
+                        child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 12),
+                            child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                      hold.armed
+                                          ? 'Release to take the photo'
+                                          : 'Release to cancel',
+                                      key: const ValueKey(
+                                          'hold-capture-message'),
+                                      textAlign: TextAlign.center,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleLarge
+                                          ?.copyWith(
+                                              fontWeight: FontWeight.w800)),
+                                  if (hold.armed) ...[
+                                    const SizedBox(height: 4),
+                                    Text('Slide away to cancel',
+                                        key: const ValueKey(
+                                            'hold-capture-hint'),
+                                        textAlign: TextAlign.center,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodyMedium)
+                                  ],
+                                ])))))),
       // Unestimated captures do not invent a zero-calorie meal count.
       if (hasTodaySummary)
         Positioned(
@@ -1058,10 +1301,11 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
   }
 
   void _openProfile() {
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (routeContext) {
+    final route = MaterialPageRoute<void>(builder: (routeContext) {
       final appearance = PilotTheme.of(routeContext);
       return PilotProfileScreen(
         alerts: widget.alerts,
+        holdCapture: widget.holdCapture,
         sendPhotos: widget.cloud == null ? null : _sendPhotosStore,
         // Before the first load an empty list would look like deleted meals.
         sharing: _mealsLoaded ? widget.sharing : null,
@@ -1078,7 +1322,9 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
           _selectTab(3);
         },
       );
-    }));
+    });
+    _profileRoute = route;
+    unawaited(Navigator.of(context).push(route));
   }
 
   void _explainCamera() {
@@ -2045,6 +2291,12 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
 
   void _receiveEstimate(MealAnalysisOperation operation) =>
       setState(() => _joinAnalysis(operation));
+
+  /// Nothing here would be lost; a running estimate continues without the page.
+  bool get _canLeave =>
+      mounted && _hasSaved && !_dirty && (!_busy || _estimating) &&
+      !_exporting && !_askingToSend && _amountFood == null &&
+      ModalRoute.isCurrentOf(context) == true;
 
   bool _canReceiveEstimate(String id) =>
       mounted && _foreground && !_busy && !_dirty && !_exporting &&
