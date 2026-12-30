@@ -1,3 +1,20 @@
+## Portions in slices, pieces and shares — 2026-12-30
+
+**Verified on the Samsung** with the [signed build](https://github.com/ia23a-lachnita/calorix/actions/runs/52843575165) of `58f3004` (`b4348f6e…`), full CI suite green. `analyzeTier1Meal` and `recoverTier1Meal` were deployed from the same commit.
+
+- A bowl of cucumber opened with "How many slices?", 20 of about 20. Half, plus and minus gave 10 slices, 90 g, 14 kcal; the saved food read "Cucumber slices · 10 slices · 90 g".
+- A side salad, which is not counted, offered None, ¼, Half, ¾ and All. The test meal and the sample photo were removed.
+
+**Data.** The photo estimate returns an optional `piece` per food: singular, plural and count for the whole estimated weight. A missing or implausible count becomes null and never fails the estimate; older app versions ignore the field. Counted edits are stored as `portionInputs` with unit `pieces` and source `photo`. Meals without a count offer shares; eggs use the USDA piece weight to derive a count.
+
+**Observations.** The same cucumber photo gave 18 to 22 slices. In the phone test the estimate also counted a salad on a plate in the background, and flagged it; the earlier estimates of this photo left it out. While counting was measured, the provider timed out for the old prompt (6 of 14) and the new one (2 of 14).
+
+**Not checked on the phone.** The scale entry inside the new dialog, large text and older meals are covered by widget tests.
+
+### Editing attempts
+
+2026-12-30 · subq-savant-1.5 through the Codex tool · Portion screen: stopped at the 40 min limit without a report; code and tests usable. The host fixed wording for foods other than slices, unrounded counts in the food list, decimal commas, an exact "All", and three review findings (weights above the limit, the live line of an untouched amount, a lost scale mark).
+
 ## Tab order, meal sharing, scale weights, pieces in corrections — 2026-12-30
 
 **Verified on the Samsung** with the [signed build](https://github.com/ia23a-lachnita/calorix/actions/runs/52791204415) of `be4a3f3` (`9c5c5f08…`), full CI suite green. Server functions deployed the same day.
