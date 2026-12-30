@@ -131,7 +131,12 @@ class _PortionSheetState extends State<PortionSheet> {
 
   double? _parsedCount() {
     final value = parsePortionNumber(_count.text);
-    if (!value.isFinite || value < 0 || value > 500) return null;
+    if (!value.isFinite ||
+        value < 0 ||
+        value > 500 ||
+        value * (_gramsPerPiece ?? 0) > 100000) {
+      return null;
+    }
     return value;
   }
 
@@ -150,6 +155,8 @@ class _PortionSheetState extends State<PortionSheet> {
   double? _liveGrams() {
     if (_showGrams) return _gramsFieldValue();
     if (widget.piece != null) {
+      // The opening count is rounded; the saved amount is not.
+      if (!_touchedCount) return widget.currentGrams;
       final count = _parsedCount();
       final perPiece = _gramsPerPiece;
       if (count == null || perPiece == null) return null;
@@ -208,7 +215,8 @@ class _PortionSheetState extends State<PortionSheet> {
     final piece = widget.piece;
     double? grams;
     PortionInput? input;
-    var weighed = false;
+    // An untouched amount keeps its scale mark.
+    var weighed = widget.weighed && !_touchedCount && !_touchedShare;
     if (_showGrams) {
       if (!(_formKey.currentState?.validate() ?? false)) {
         widget.onRejected?.call();
@@ -217,26 +225,24 @@ class _PortionSheetState extends State<PortionSheet> {
       }
       grams = _gramsFieldValue();
       weighed = _weighed;
-    } else if (piece != null) {
+    } else if (piece != null && _touchedCount) {
       final count = _parsedCount();
       if (count == null) {
-        setState(() => _countError = 'Enter a number from 0 to 500.');
+        setState(() => _countError = 'Enter a number up to 500.');
         widget.onRejected?.call();
         FocusScope.of(context).unfocus();
         return;
       }
-      if (_touchedCount) {
-        input = PortionInput(
-            unit: 'pieces',
-            amount: count,
-            numerator: 1,
-            denominator: 1,
-            referenceAmount: piece.count.toDouble(),
-            referenceGrams: widget.originalGrams,
-            referenceSource: 'photo');
-        // Not count x grams per piece: all pieces must give the exact estimate.
-        grams = input.grams;
-      }
+      input = PortionInput(
+          unit: 'pieces',
+          amount: count,
+          numerator: 1,
+          denominator: 1,
+          referenceAmount: piece.count.toDouble(),
+          referenceGrams: widget.originalGrams,
+          referenceSource: 'photo');
+      // Not count x grams per piece: all pieces must give the exact estimate.
+      grams = input.grams;
     } else if (_touchedShare) {
       final share = _shareGrams;
       for (final entry in _shares) {

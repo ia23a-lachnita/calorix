@@ -512,6 +512,51 @@ void main() {
     expect(find.text('Food quantity'), findsNothing);
   });
 
+  testWidgets('too many heavy pieces show a message and leave the dialog usable',
+      (tester) async {
+    final analysis = pieceAnalysis();
+    ((analysis['components'] as List)[0] as Map)['piece'] = {
+      'one': 'loaf',
+      'many': 'loaves',
+      'count': 1
+    };
+    final store = await _openMeal(tester,
+        pieceMeal(analysis: analysis).correctPortion(0, 100000, at: portionDate));
+    await _openDialog(tester, 'Sliced cucumber');
+    // Opens above 500 pieces; applying it untouched still closes.
+    await _tapInDialog(tester, find.text('Apply portion'));
+    expect(find.byKey(const ValueKey('portion-count')), findsNothing);
+    expect(store.records.single.componentMassG(0), 100000);
+
+    await _openDialog(tester, 'Sliced cucumber');
+    await _enterInField(tester, _countField(), '501');
+    await _tapInDialog(tester, find.text('Apply portion'));
+    expect(find.text('Enter a number up to 500.'), findsOneWidget);
+    await _enterInField(tester, _countField(), '2');
+    await _tapInDialog(tester, find.text('Apply portion'));
+    expect(store.records.single.componentMassG(0), 360);
+  });
+
+  testWidgets('an untouched amount between two slices shows its saved weight',
+      (tester) async {
+    await _openMeal(tester, pieceMeal().correctPortion(0, 75, at: portionDate));
+    await _openDialog(tester, 'Sliced cucumber');
+    expect(_countText(tester), '8');
+    expect(_liveLine(tester), startsWith('75 g'));
+  });
+
+  testWidgets('looking at the slices does not drop the scale mark',
+      (tester) async {
+    final store = await _openMeal(tester,
+        pieceMeal().correctPortion(0, 90, at: portionDate, weighed: true));
+    final revision = store.records.single.revision;
+    await _openDialog(tester, 'Sliced cucumber');
+    await _tapInDialog(tester, find.text('Count slices instead'));
+    await _tapInDialog(tester, find.text('Apply portion'));
+    expect(store.records.single.isWeighedComponent(0), isTrue);
+    expect(store.records.single.revision, revision);
+  });
+
   testWidgets('grams accept a decimal comma', (tester) async {
     final store = await _openMeal(tester, pieceMeal());
     await _openDialog(tester, 'Sliced cucumber');
