@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'dart:math' as math;
@@ -5,6 +6,7 @@ import 'dart:math' as math;
 import '../../core/theme/app_colors.dart';
 import 'estimate_alerts.dart';
 import 'local_meal.dart';
+import 'meal_sharing.dart';
 import 'manual_nutrient_catalog.dart';
 import 'targets.dart';
 
@@ -218,6 +220,7 @@ class PilotProfileScreen extends StatelessWidget {
     this.alerts,
     this.sendPhotos,
     this.onSendPhotosChanged,
+    this.sharing,
     this.meals = const [],
     this.targets = Tier1Targets.defaults,
   });
@@ -227,6 +230,7 @@ class PilotProfileScreen extends StatelessWidget {
   final EstimateAlerts? alerts;
   final Tier1SendPhotosStore? sendPhotos;
   final ValueChanged<bool>? onSendPhotosChanged;
+  final MealSharing? sharing;
   final List<Tier1Meal> meals;
   final Tier1Targets targets;
 
@@ -344,6 +348,10 @@ class PilotProfileScreen extends StatelessWidget {
               _Card(
                   child: _SendPhotosPreference(sendPhotos!,
                       onChanged: onSendPhotosChanged)),
+              const SizedBox(height: 10),
+            ],
+            if (sharing != null) ...[
+              _Card(child: _MealSharingPreference(sharing!, meals: meals)),
               const SizedBox(height: 10),
             ],
             if (onGoals != null) ...[
@@ -633,6 +641,74 @@ class _SendPhotosPreferenceState extends State<_SendPhotosPreference> {
             style: TextStyle(fontWeight: FontWeight.w700)),
         subtitle: const Text(
             'New photos go to Google Cloud in the United States for an estimate. When off, Ravlo asks each time.'),
+        value: _enabled,
+        onChanged: _busy ? null : _change,
+      );
+}
+
+class _MealSharingPreference extends StatefulWidget {
+  const _MealSharingPreference(this.sharing, {required this.meals});
+  final MealSharing sharing;
+  final List<Tier1Meal> meals;
+
+  @override
+  State<_MealSharingPreference> createState() =>
+      _MealSharingPreferenceState();
+}
+
+class _MealSharingPreferenceState extends State<_MealSharingPreference> {
+  bool _enabled = false;
+  bool _busy = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    var value = false;
+    try {
+      value = await widget.sharing.enabled();
+    } catch (_) {
+      // Keep meal sharing off when preferences are unavailable.
+    }
+    if (!mounted) return;
+    setState(() {
+      _enabled = value;
+      _busy = false;
+    });
+  }
+
+  Future<void> _change(bool value) async {
+    final previous = _enabled;
+    setState(() => _busy = true);
+    var saved = previous;
+    try {
+      await widget.sharing.setEnabled(value, DateTime.now());
+      saved = value;
+      unawaited(widget.sharing.sync(widget.meals));
+    } catch (_) {
+      try {
+        saved = await widget.sharing.enabled();
+      } catch (_) {
+        // Keep the last known saved state.
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _enabled = saved;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Share meals to improve estimates',
+            style: TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: const Text(
+            "New photo meals and your corrections are kept in Ravlo's Google Cloud in the United States for 90 days. Switching off or deleting a meal removes them."),
         value: _enabled,
         onChanged: _busy ? null : _change,
       );

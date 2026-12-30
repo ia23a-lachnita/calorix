@@ -64,6 +64,9 @@ class _Tier1CorrectionScreenState extends State<Tier1CorrectionScreen> {
   late Tier1Meal current = widget.meal;
   Tier1Meal? preview, undo;
   String? message;
+
+  /// Weights the service assumed, such as "10 slices at about 7 g each".
+  String note = '';
   bool busy = false, writing = false;
 
   @override
@@ -106,10 +109,15 @@ class _Tier1CorrectionScreenState extends State<Tier1CorrectionScreen> {
       final result = await widget.service.propose({
         'consent': 'tier1-correction-v1',
         'instruction': text,
-        'components': items
+        'components': items,
+        'explain': true
       });
       if (!mounted) return;
-      if (result.length != 1 || result['changes'] is! List) {
+      final assumed = result['note'] ?? '';
+      if (result.keys.any((key) => key != 'changes' && key != 'note') ||
+          result['changes'] is! List ||
+          assumed is! String ||
+          assumed.length > 200) {
         throw const FormatException();
       }
       final changes = result['changes'] as List;
@@ -142,8 +150,9 @@ class _Tier1CorrectionScreenState extends State<Tier1CorrectionScreen> {
       setState(() {
         if (identical(candidate, original)) {
           message =
-              'No changes suggested. Try describing the correction another way.';
+              'Nothing to change yet. Say how much you ate, for example "10 slices", "half" or "120 g".';
         } else {
+          note = assumed.trim();
           preview = candidate;
         }
       });
@@ -247,6 +256,7 @@ class _Tier1CorrectionScreenState extends State<Tier1CorrectionScreen> {
                             for (var i = 0; i < components(current).length; i++)
                               Text(
                                   '${current.componentName(i)}: ${fmt(current.componentMassG(i))} g → ${fmt(candidate.componentMassG(i))} g'),
+                            if (note.isNotEmpty) Text('Assumed: $note'),
                             const SizedBox(height: 8),
                             Text(
                                 'Total: ${fmt(current.served!.kcal)} → ${fmt(candidate.served!.kcal)} kcal'),

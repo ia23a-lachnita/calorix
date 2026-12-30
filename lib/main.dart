@@ -6,6 +6,7 @@ import 'features/tier1/estimate_recovery.dart';
 import 'features/tier1/estimate_schedule.dart';
 import 'features/tier1/estimate_signal.dart';
 import 'features/tier1/local_meal_store.dart';
+import 'features/tier1/meal_sharing.dart';
 import 'features/tier1/tier1_app.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -90,6 +91,9 @@ void main() async {
       alerts: Platform.isAndroid ? _alerts : null,
       estimateReady: Platform.isAndroid ? estimateReadySignals() : null,
       cloud: Platform.isAndroid ? _photoCloud() : null,
+      sharing: Platform.isAndroid
+          ? MealSharing(FirebaseMealShareApi(_initializePhotoCloud))
+          : null,
     ));
     return;
   }

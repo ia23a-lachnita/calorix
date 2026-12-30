@@ -26,10 +26,13 @@ class MemoryStore extends Tier1MealStore {
 }
 
 class FakeCorrection implements Tier1CorrectionService {
+  FakeCorrection([this.answer]);
+  final Map<String, dynamic>? answer;
   Map<String, dynamic>? request;
   @override
   Future<Map<String, dynamic>> propose(Map<String, dynamic> input) async {
     request = input;
+    if (answer != null) return answer!;
     return {
       'changes': [
         {'index': 1, 'grams': 0},
@@ -86,7 +89,8 @@ void main() {
         {'index': 0, 'name': 'Apple', 'grams': 160.0},
         {'index': 1, 'name': 'Almonds', 'grams': 55.0},
         {'index': 2, 'name': 'Cauliflower', 'grams': 70.0},
-      ]
+      ],
+      'explain': true
     });
     expect(store.writes, 0);
     expect(find.textContaining('Almonds'), findsWidgets);
@@ -100,5 +104,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.writes, 2);
     expect(store.meal.toJson()..['revision'] = 1, before);
+  });
+
+  Future<void> ask(WidgetTester tester, Map<String, dynamic> answer) async {
+    await tester.pumpWidget(MaterialApp(
+        home: Tier1CorrectionScreen(
+            meal: portionMeal(),
+            store: MemoryStore()..meal = portionMeal(),
+            service: FakeCorrection(answer),
+            now: DateTime.now)));
+    await tester.enterText(
+        find.byKey(const ValueKey('correction-instruction')), '10 slices');
+    await tester.tap(find.text('Send correction'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('shows the weight assumed for counted pieces', (tester) async {
+    await ask(tester, {
+      'changes': [
+        {'index': 0, 'grams': 70}
+      ],
+      'note': '10 slices at about 7 g each'
+    });
+    expect(find.text('Assumed: 10 slices at about 7 g each'), findsOneWidget);
+    expect(find.text('Apple: 160 g → 70 g'), findsOneWidget);
+  });
+
+  testWidgets('says what to write when nothing changes', (tester) async {
+    await ask(tester, {'changes': <dynamic>[], 'note': ''});
+    expect(find.textContaining('for example "10 slices"'), findsOneWidget);
+    expect(find.text('Apply correction'), findsNothing);
   });
 }

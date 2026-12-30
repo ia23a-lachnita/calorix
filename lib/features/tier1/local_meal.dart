@@ -321,6 +321,35 @@ class Tier1Meal {
         (components[index]['massG'] as num).toDouble();
   }
 
+  /// Saved scale-weighed component indexes. Malformed metadata is ignored.
+  List<int> get weighedComponents {
+    final raw = metadata['weighedComponents'];
+    if (raw is! List) return const [];
+    final components = analysis?['components'];
+    final count = components is List ? components.length : null;
+    final indexes = <int>{};
+    for (final value in raw) {
+      if (value is int && value >= 0 && (count == null || value < count)) {
+        indexes.add(value);
+      }
+    }
+    final sorted = indexes.toList()..sort();
+    return List.unmodifiable(sorted);
+  }
+
+  bool isWeighedComponent(int index) => weighedComponents.contains(index);
+
+  Map<String, dynamic> _metadataWithWeighed(Iterable<int> indexes) {
+    final sorted = indexes.toSet().toList()..sort();
+    final result = Map<String, dynamic>.from(metadata);
+    if (sorted.isEmpty) {
+      result.remove('weighedComponents');
+    } else {
+      result['weighedComponents'] = sorted;
+    }
+    return result;
+  }
+
   bool get hasManualNutritionOverride {
     if (analysis == null || served == null) return false;
     try {
@@ -384,7 +413,7 @@ class Tier1Meal {
         },
       ];
   Tier1Meal correctPortion(int index, double grams,
-      {required DateTime at, PortionInput? input}) {
+      {required DateTime at, PortionInput? input, bool? weighed}) {
     if (!grams.isFinite || grams < 0 || grams > 100000) {
       throw ArgumentError('Invalid served grams');
     }
@@ -397,7 +426,8 @@ class Tier1Meal {
     if (grams == current &&
         (input == null
             ? !portionInputs.containsKey(index)
-            : input.sameAs(portionInputs[index]))) {
+            : input.sameAs(portionInputs[index])) &&
+        (weighed == true) == isWeighedComponent(index)) {
       return this;
     }
     final inputs = Map<int, PortionInput>.of(portionInputs);
@@ -413,9 +443,16 @@ class Tier1Meal {
     } else {
       overrides[index] = grams;
     }
+    final weighedIndexes = weighedComponents.toList();
+    if (weighed == true) {
+      if (!weighedIndexes.contains(index)) weighedIndexes.add(index);
+    } else {
+      weighedIndexes.remove(index);
+    }
     return _copy(
         served: _sumComponents(components, overrides,
             baseline: baseline, foods: foodOverrides),
+        metadata: _metadataWithWeighed(weighedIndexes),
         portionOverrides: overrides,
         portionInputs: inputs,
         source:
@@ -482,6 +519,10 @@ class Tier1Meal {
     return _copy(
         foodOverrides: foods,
         portionInputs: {...portionInputs}..remove(index),
+        metadata: isWeighedComponent(index)
+            ? _metadataWithWeighed(
+                weighedComponents.where((entry) => entry != index))
+            : metadata,
         served: _sumComponents(components, portionOverrides,
             baseline: baseline, foods: foods),
         source: foods.isNotEmpty
@@ -518,6 +559,7 @@ class Tier1Meal {
         ..remove('barcodeLabel')
         ..addAll(extraMetadata);
     }
+    if (!sameNutrition) nextMetadata.remove('weighedComponents');
     // Another name may be another food, so the catalog food and its photo go;
     // changed totals no longer belong to the grams.
     final food = nextMetadata['manualFood'];
@@ -599,6 +641,7 @@ class Tier1Meal {
       served: Tier1Nutrients.fromJson(
           Map<String, dynamic>.from(value['totals'] as Map)),
       analysis: value,
+      metadata: _metadataWithWeighed(const []),
       completedAttemptId: attempt?.id,
       analysisPending: false,
       source: 'A1',

@@ -40,6 +40,7 @@ import 'tier1_cloud.dart';
 import 'workflow_measurements.dart';
 import 'workflow_export.dart';
 import 'meal_export.dart';
+import 'meal_sharing.dart';
 import 'meal_photo.dart';
 import 'meal_analysis_pending.dart';
 import 'meal_analysis_operation.dart';
@@ -81,11 +82,13 @@ class Tier1App extends StatelessWidget {
       this.correction,
       this.initializeCloud,
       this.sendPhotos,
+      this.sharing,
       this.clock,
       this.workflow,
       this.elapsedMilliseconds});
   final Tier1MealStore? store;
   final Tier1SendPhotosStore? sendPhotos;
+  final MealSharing? sharing;
   final Clock? clock;
   final CameraService? camera;
   final Tier1Cloud? cloud;
@@ -108,6 +111,7 @@ class Tier1App extends StatelessWidget {
               store: store,
               alerts: alerts,
               sendPhotos: sendPhotos,
+              sharing: sharing,
               estimateReady: estimateReady,
               camera: camera,
               lookup: lookup,
@@ -132,6 +136,7 @@ class _Tier1Home extends StatefulWidget {
       this.lookup,
       this.alerts,
       this.sendPhotos,
+      this.sharing,
       this.estimateReady,
       this.correction,
       this.workflow,
@@ -139,6 +144,7 @@ class _Tier1Home extends StatefulWidget {
       required this.clock});
   final Tier1MealStore? store;
   final Tier1SendPhotosStore? sendPhotos;
+  final MealSharing? sharing;
   final Clock clock;
   final CameraService? camera;
   final Tier1Cloud? cloud;
@@ -163,7 +169,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
       widget.elapsedMilliseconds?.call() ?? _elapsed.elapsedMilliseconds;
   List<Tier1Meal> _meals = [];
   String? _error, _cameraWarning;
-  // 0 Today, 1 History, 2 Scan (the landing screen), 3 Goals, 4 AI.
+  // 0 History, 1 Today, 2 Scan (the landing screen), 3 Goals, 4 AI.
   int _tab = 2;
   bool _busy = false;
   bool _openingMeal = false;
@@ -181,6 +187,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
   late final Tier1SendPhotosStore _sendPhotosStore =
       widget.sendPhotos ?? Tier1SendPhotosStore();
   bool _sendPhotos = false;
+  bool _mealsLoaded = false;
   int _lifecycleEpoch = 0;
   _CaptureFlight? _captureFlight;
   @override
@@ -297,6 +304,8 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
     final records = await _store!.load();
     records.sort((a, b) => b.capturedAt.compareTo(a.capturedAt));
     if (mounted) setState(() => _meals = records);
+    _mealsLoaded = true;
+    if (widget.sharing != null) unawaited(widget.sharing!.sync(records));
   }
 
   // A background upload can finish without a lifecycle change or alert.
@@ -377,6 +386,9 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       unawaited(_prepareCamera());
       if (!_openingMeal) _recoverSavedEstimates();
+      if (widget.sharing != null && _mealsLoaded) {
+        unawaited(widget.sharing!.sync(_meals));
+      }
       _openPendingGalleryMeal();
     } else if (_camera is CameraLifecycleService) {
       unawaited((_camera as CameraLifecycleService).pause());
@@ -1033,6 +1045,8 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
       return PilotProfileScreen(
         alerts: widget.alerts,
         sendPhotos: widget.cloud == null ? null : _sendPhotosStore,
+        // Before the first load an empty list would look like deleted meals.
+        sharing: _mealsLoaded ? widget.sharing : null,
         onSendPhotosChanged: (value) {
           if (mounted) setState(() => _sendPhotos = value);
         },
@@ -2361,6 +2375,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
     var gramsText = _displayNutrient(current), closed = false;
     PortionInput? input;
     var restore = false;
+    var weighed = opening.isWeighedComponent(index);
     var committed = false;
     int? dialogElapsed;
     int? measuredDialog() => _meter.timingValid ? dialogElapsed : null;
@@ -2369,7 +2384,8 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
     try {
       final route = DialogRoute<double>(
           context: context,
-          builder: (dialogContext) => AlertDialog(
+          builder: (dialogContext) => StatefulBuilder(
+              builder: (dialogContext, setDialogState) => AlertDialog(
                   scrollable: true,
                   title: Text('Portion: ${opening.componentName(index)}'),
                   content: Form(
@@ -2406,6 +2422,14 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                                       ? 'Enter a finite weight from 0 to 100000 g'
                                       : null;
                                 }),
+                            CheckboxListTile(
+                                contentPadding: EdgeInsets.zero,
+                                controlAffinity:
+                                    ListTileControlAffinity.leading,
+                                title: const Text('Weighed on a scale'),
+                                value: weighed,
+                                onChanged: (value) => setDialogState(
+                                    () => weighed = value ?? false)),
                             TextButton(
                                 onPressed: () async {
                                   final choice = await showDialog<PortionInput>(
@@ -2422,6 +2446,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                                     return;
                                   }
                                   input = choice;
+                                  weighed = false;
                                   closed = true;
                                   Navigator.pop(dialogContext, choice.grams);
                                 },
@@ -2434,6 +2459,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                                   if (closed) return;
                                   closed = true;
                                   restore = true;
+                                  weighed = false;
                                   Navigator.pop(dialogContext, original);
                                 },
                                 icon: const Icon(Icons.restore, size: 18),
@@ -2463,7 +2489,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                           Navigator.pop(dialogContext, grams);
                         },
                         child: const Text('Apply portion')),
-                  ]));
+                  ])));
       final grams = await Navigator.of(context).push(route);
       // Wait for the form/keyboard overlay to leave before saving or popping.
       await route.completed;
@@ -2479,7 +2505,8 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
           input: input ??
               (!restore && grams == current
                   ? opening.portionInputs[index]
-                  : null));
+                  : null),
+          weighed: restore ? false : weighed);
       if (identical(updated, opening)) {
         _trace('portion_unchanged', {
           'portionIndex': index,
@@ -4000,7 +4027,41 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                                                   children: [
                                                     TextSpan(
                                                       text:
-                                                          '$foodName · ${current == null ? c['massG'] : _displayNutrient(current)} g · ${record?.preparation ?? c['preparation']}',
+                                                          '$foodName · ${current == null ? c['massG'] : _displayNutrient(current)} g',
+                                                      style: Theme.of(
+                                                        context,
+                                                      ).textTheme.titleSmall,
+                                                    ),
+                                                    if (_meal.isWeighedComponent(
+                                                        index))
+                                                      WidgetSpan(
+                                                        alignment:
+                                                            PlaceholderAlignment
+                                                                .middle,
+                                                        child: Padding(
+                                                          padding:
+                                                              const EdgeInsets
+                                                                  .only(
+                                                                  left: 4),
+                                                          child: Tooltip(
+                                                            message:
+                                                                'Weighed on a scale',
+                                                            child: Icon(
+                                                              Icons
+                                                                  .scale_outlined,
+                                                              size: 16,
+                                                              color: Theme.of(
+                                                                      context)
+                                                                  .textTheme
+                                                                  .titleSmall
+                                                                  ?.color,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    TextSpan(
+                                                      text:
+                                                          ' · ${record?.preparation ?? c['preparation']}',
                                                       style: Theme.of(
                                                         context,
                                                       ).textTheme.titleSmall,
