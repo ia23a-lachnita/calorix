@@ -4,6 +4,7 @@ import type { DocumentData, Firestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { createTier1Handler, validateTier1Photo } from './tier1-callable';
 import { createCorrectionLimiter } from './tier1-correction';
+import { createShareHandler, sharedCollection } from './tier1-share';
 
 const collection = 'tier1Recovery';
 const day = 24 * 60 * 60 * 1000;
@@ -102,10 +103,15 @@ export function createRecoveryHandler(
   send: SendAlert = message => getMessaging().send(message),
 ) {
   const analyze = createTier1Handler(infer);
+  const share = createShareHandler(db, now);
   return async (request: {auth?: {uid: string} | null; data: unknown}) => {
     const uid = request.auth?.uid;
     if (!uid) throw new HttpsError('unauthenticated', 'Sign in first.');
     const data = request.data as Record<string, unknown> | null;
+    if (data?.action === 'share' || data?.action === 'unshare') {
+      if (!allowRequest(uid)) throw new HttpsError('resource-exhausted', 'Check again later.');
+      return share(uid, data);
+    }
     const id = data?.attemptId;
     if (typeof id !== 'string' || !uuid.test(id) ||
         (data?.action !== 'submit' && data?.action !== 'status')) {
@@ -155,10 +161,20 @@ export async function purgeExpired(db: Firestore, now: number) {
   const expired = db.collection(collection).where('expiresAt', '<=', now).limit(400);
   for (;;) {
     const page = await expired.get();
-    if (page.empty) return;
+    if (page.empty) break;
     const batch = db.batch();
     for (const doc of page.docs) batch.delete(doc.ref, {lastUpdateTime: doc.updateTime});
     await batch.commit();
-    if (page.size < 400) return;
+    if (page.size < 400) break;
+  }
+  // Shared meal photos are large, so purge them in smaller batches.
+  const sharedExpired = db.collection(sharedCollection).where('expiresAt', '<=', now).select().limit(100);
+  for (;;) {
+    const page = await sharedExpired.get();
+    if (page.empty) break;
+    const batch = db.batch();
+    for (const doc of page.docs) batch.delete(doc.ref, {lastUpdateTime: doc.updateTime});
+    await batch.commit();
+    if (page.size < 100) break;
   }
 }
