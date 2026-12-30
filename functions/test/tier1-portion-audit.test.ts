@@ -20,12 +20,12 @@ const engine=original as typeof original & {
 const addendum='Before returning JSON, audit the portion estimates: include all visible pieces and piles in each component’s combined cooked edible mass. Do not default to a generic serving or a small sample. Check for both overestimation and underestimation of the entire visible serving; do not systematically increase amounts, infer unseen food, or double count composites.';
 const digest=(text:string)=>createHash('sha256').update(text).digest('hex');
 const inventory={schemaVersion:1,mealName:'Rice',components:[{name:'Rice',massG:100,
-  catalogId:'usda:168878',preparation:'cooked',assumptions:[],estimatedPer100:null}],ambiguities:[],askAddedFat:false};
+  catalogId:'usda:168878',preparation:'cooked',assumptions:[],estimatedPer100:null,piece:null}],ambiguities:[],askAddedFat:false};
 beforeEach(()=>{mocked.request.mockReset();mocked.construct.mockReset();mocked.request.mockResolvedValue({modelVersion:engine.TIER1_MODEL,text:JSON.stringify(inventory),usageMetadata:{promptTokenCount:42,candidatesTokenCount:12}});});
 afterEach(()=>vi.clearAllMocks());
 
 it('retains the exact production prompt and request settings',async()=>{
-  expect(digest(engine.TIER1_PROMPT)).toBe('a112ff321fc4dfa8b6c9075069b4c8fc33a6ec3c20ab625f5cd63f700a76c683');
+  expect(digest(engine.TIER1_PROMPT)).toBe('dbd0b7fac9d39f850cd52746b02f334abdd027506f15e782b816c88e78d21c40');
   const result=await engine.inferTier1('AQID');
   expect(mocked.construct).toHaveBeenCalledTimes(1);
   expect(mocked.construct).toHaveBeenCalledWith({vertexai:true,project:'calorix-xurschnell',location:'us',apiVersion:'v1',httpOptions:{baseUrl:'https://aiplatform.us.rep.googleapis.com/',timeout:30000,retryOptions:{attempts:1}}});
@@ -66,7 +66,7 @@ it('uses the fixed research challenger with the original prompt and exact model 
   expect(mocked.construct).toHaveBeenCalledTimes(1);
   expect(mocked.construct).toHaveBeenCalledWith({vertexai:true,project:'calorix-xurschnell',location:'us',apiVersion:'v1',httpOptions:{baseUrl:'https://aiplatform.us.rep.googleapis.com/',timeout:30000,retryOptions:{attempts:1}}});
   expect(result.provenance.model).toBe('gemini-4-argon');expect(result.provenance.returnedModel).toBe('gemini-4-argon');
-  expect(result.provenance.promptSha256).toBe('a112ff321fc4dfa8b6c9075069b4c8fc33a6ec3c20ab625f5cd63f700a76c683');
+  expect(result.provenance.promptSha256).toBe('dbd0b7fac9d39f850cd52746b02f334abdd027506f15e782b816c88e78d21c40');
   expect(result.totals.kcal).toBe(130);expect(result.rawInventory).toEqual(inventory);
 });
 it('halts challenger model drift after a single SDK attempt',async()=>{
