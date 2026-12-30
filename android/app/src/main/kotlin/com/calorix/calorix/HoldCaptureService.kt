@@ -192,7 +192,7 @@ class HoldCaptureService : Service() {
         if (!HoldCapturePrefs.supported() ||
             !HoldCapturePrefs.permitted(this) ||
             !HoldCapturePrefs.isStoredEnabled(this)) {
-            stopSelf()
+            stopAtOnce()
             return
         }
         ensureChannel()
@@ -200,13 +200,7 @@ class HoldCaptureService : Service() {
         activityResumed = MainActivity.isResumed
         // Android 15 requires the overlay before startForeground for a background start.
         if (!addOverlay()) {
-            // startForegroundService() must be answered even when stopping at once.
-            try {
-                startForegroundNow()
-            } catch (_: Exception) {
-                // Nothing to show; the service stops below.
-            }
-            stopSelf()
+            stopAtOnce()
             return
         }
         try {
@@ -217,6 +211,17 @@ class HoldCaptureService : Service() {
             return
         }
         application.registerActivityLifecycleCallbacks(lifecycleCallbacks)
+    }
+
+    /** startForegroundService() must be answered even when stopping at once. */
+    private fun stopAtOnce() {
+        ensureChannel()
+        try {
+            startForegroundNow()
+        } catch (_: Exception) {
+            // Nothing to show; the service stops below.
+        }
+        stopSelf()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -237,6 +242,11 @@ class HoldCaptureService : Service() {
             application.unregisterActivityLifecycleCallbacks(lifecycleCallbacks)
         } catch (_: Exception) {
             // Not registered when startup stopped early.
+        }
+        touching = false
+        gestureId?.let {
+            gestureId = null
+            HoldCaptureState.update(HoldCaptureGesture(it, HoldCaptureState.CANCELLED, false))
         }
         removeOverlay()
         if (foregroundStarted) {

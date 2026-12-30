@@ -10,6 +10,7 @@ import 'package:calorix/features/tier1/local_meal.dart';
 import 'package:calorix/features/tier1/local_meal_store.dart';
 import 'package:calorix/features/tier1/pilot_support_screens.dart';
 import 'package:calorix/features/tier1/tier1_app.dart';
+import 'package:calorix/shared/services/camera_service.dart';
 import '../scan/support/fake_camera_service.dart';
 
 class _PhotoStore extends Tier1MealStore {
@@ -59,6 +60,14 @@ class _PhotoCamera extends FakeCameraService {
         path: 'tier1-hold-capture-memory-fixture.jpg',
         mimeType: 'image/jpeg');
   }
+}
+
+class _RecoveringCamera extends _PhotoCamera implements GalleryRecovery {
+  _RecoveringCamera(super.bytes);
+  final recovery = Completer<XFile?>();
+
+  @override
+  Future<XFile?> recoverGalleryImage() => recovery.future;
 }
 
 class _FakeHoldCapture implements HoldCapture {
@@ -292,6 +301,28 @@ void main() {
     expect(find.text('Add food'), findsOneWidget);
     expect(camera.captureCount, 0);
     expect(store.records, isEmpty);
+  });
+
+  testWidgets('a hold that starts the app survives the gallery check',
+      (t) async {
+    final store = _PhotoStore(), camera = _RecoveringCamera(jpeg);
+    final hold = _FakeHoldCapture()..currentGesture = _holding;
+    addTearDown(hold.dispose);
+    await t.pumpWidget(
+        Tier1App(store: store, camera: camera, holdCapture: hold));
+    // The page stays busy, and moving, until the check is done.
+    for (var i = 0; i < 10; i++) {
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    hold.emit(_holding);
+    await t.pump();
+    camera.recovery.complete(null);
+    await t.pumpAndSettle();
+    expect(find.text('Release to take the photo'), findsOneWidget);
+    hold.emit(_released);
+    await _until(t, () => store.photoSaved.isCompleted);
+    await t.pumpAndSettle();
+    expect(camera.captureCount, 1);
   });
 
   Tier1Meal savedMeal() => Tier1Meal(

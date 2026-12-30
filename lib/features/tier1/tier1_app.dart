@@ -219,7 +219,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
   HoldGesture? _pendingHoldGesture;
   final Set<String> _holdFinishedIds = <String>{};
   String? _holdIgnoredId;
-  bool _holdWaiting = false;
+  bool _holdReady = false, _holdWaiting = false;
   Route<void>? _profileRoute;
   bool _holdPreviewVisible = false;
   bool _cameraReady = false;
@@ -247,8 +247,12 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
     final hold = widget.holdCapture;
     if (hold == null) return;
     final current = await hold.current();
-    if (!mounted || current == null) return;
-    _handleHoldGesture(current);
+    // Anything already received is newer than this snapshot.
+    if (!mounted || current == null ||
+        _holdGesture != null || _pendingHoldGesture != null) {
+      return;
+    }
+    _onHoldGesture(current);
   }
 
   void _drainPendingHoldGesture() {
@@ -287,7 +291,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
 
   void _onHoldGesture(HoldGesture gesture) {
     if (!mounted) return;
-    if (_initializing || _store == null || _holdWaiting) {
+    if (!_holdReady || _holdWaiting) {
       _pendingHoldGesture = gesture;
       return;
     }
@@ -433,8 +437,6 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
         _readySubscription = widget.estimateReady?.listen(_workerReady);
         unawaited(widget.alerts?.listen((id) => unawaited(_openAlert(id))));
         setState(() => _initializing = false);
-        _drainPendingHoldGesture();
-        unawaited(_loadCurrentHoldGesture());
       }
     } catch (_) {
       if (mounted) {
@@ -448,6 +450,13 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
     }
     if (_camera is GalleryRecovery) {
       await _importGallery(recover: true);
+    }
+    // Only now: the recovery above keeps the page busy, which would turn a
+    // hold that started the app away.
+    _holdReady = true;
+    if (mounted) {
+      _drainPendingHoldGesture();
+      unawaited(_loadCurrentHoldGesture());
     }
     await _prepareCamera();
   }
