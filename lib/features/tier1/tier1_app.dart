@@ -1047,6 +1047,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
         sendPhotos: widget.cloud == null ? null : _sendPhotosStore,
         // Before the first load an empty list would look like deleted meals.
         sharing: _mealsLoaded ? widget.sharing : null,
+        clock: widget.clock,
         onSendPhotosChanged: (value) {
           if (mounted) setState(() => _sendPhotos = value);
         },

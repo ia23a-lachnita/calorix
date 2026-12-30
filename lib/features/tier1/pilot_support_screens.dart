@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'dart:math' as math;
 
 import '../../core/theme/app_colors.dart';
+import '../../core/time/clock.dart';
 import 'estimate_alerts.dart';
 import 'local_meal.dart';
 import 'meal_sharing.dart';
@@ -221,6 +222,7 @@ class PilotProfileScreen extends StatelessWidget {
     this.sendPhotos,
     this.onSendPhotosChanged,
     this.sharing,
+    this.clock,
     this.meals = const [],
     this.targets = Tier1Targets.defaults,
   });
@@ -231,6 +233,7 @@ class PilotProfileScreen extends StatelessWidget {
   final Tier1SendPhotosStore? sendPhotos;
   final ValueChanged<bool>? onSendPhotosChanged;
   final MealSharing? sharing;
+  final Clock? clock;
   final List<Tier1Meal> meals;
   final Tier1Targets targets;
 
@@ -351,7 +354,8 @@ class PilotProfileScreen extends StatelessWidget {
               const SizedBox(height: 10),
             ],
             if (sharing != null) ...[
-              _Card(child: _MealSharingPreference(sharing!, meals: meals)),
+              _Card(child: _MealSharingPreference(sharing!,
+                      clock: clock ?? RealClock(), meals: meals)),
               const SizedBox(height: 10),
             ],
             if (onGoals != null) ...[
@@ -647,8 +651,10 @@ class _SendPhotosPreferenceState extends State<_SendPhotosPreference> {
 }
 
 class _MealSharingPreference extends StatefulWidget {
-  const _MealSharingPreference(this.sharing, {required this.meals});
+  const _MealSharingPreference(this.sharing,
+      {required this.clock, required this.meals});
   final MealSharing sharing;
+  final Clock clock;
   final List<Tier1Meal> meals;
 
   @override
@@ -685,7 +691,7 @@ class _MealSharingPreferenceState extends State<_MealSharingPreference> {
     setState(() => _busy = true);
     var saved = previous;
     try {
-      await widget.sharing.setEnabled(value, DateTime.now());
+      await widget.sharing.setEnabled(value, widget.clock.now());
       saved = value;
       unawaited(widget.sharing.sync(widget.meals));
     } catch (_) {
