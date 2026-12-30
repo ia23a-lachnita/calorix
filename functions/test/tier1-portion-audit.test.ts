@@ -25,7 +25,7 @@ beforeEach(()=>{mocked.request.mockReset();mocked.construct.mockReset();mocked.r
 afterEach(()=>vi.clearAllMocks());
 
 it('retains the exact production prompt and request settings',async()=>{
-  expect(digest(engine.TIER1_PROMPT)).toBe('7131abc1a34804893a785c500091401d7619708acd4994105a1a7d509d5e9566');
+  expect(digest(engine.TIER1_PROMPT)).toBe('a112ff321fc4dfa8b6c9075069b4c8fc33a6ec3c20ab625f5cd63f700a76c683');
   const result=await engine.inferTier1('AQID');
   expect(mocked.construct).toHaveBeenCalledTimes(1);
   expect(mocked.construct).toHaveBeenCalledWith({vertexai:true,project:'calorix-xurschnell',location:'us',apiVersion:'v1',httpOptions:{baseUrl:'https://aiplatform.us.rep.googleapis.com/',timeout:30000,retryOptions:{attempts:1}}});
@@ -66,7 +66,7 @@ it('uses the fixed research challenger with the original prompt and exact model 
   expect(mocked.construct).toHaveBeenCalledTimes(1);
   expect(mocked.construct).toHaveBeenCalledWith({vertexai:true,project:'calorix-xurschnell',location:'us',apiVersion:'v1',httpOptions:{baseUrl:'https://aiplatform.us.rep.googleapis.com/',timeout:30000,retryOptions:{attempts:1}}});
   expect(result.provenance.model).toBe('gemini-4-argon');expect(result.provenance.returnedModel).toBe('gemini-4-argon');
-  expect(result.provenance.promptSha256).toBe('7131abc1a34804893a785c500091401d7619708acd4994105a1a7d509d5e9566');
+  expect(result.provenance.promptSha256).toBe('a112ff321fc4dfa8b6c9075069b4c8fc33a6ec3c20ab625f5cd63f700a76c683');
   expect(result.totals.kcal).toBe(130);expect(result.rawInventory).toEqual(inventory);
 });
 it('halts challenger model drift after a single SDK attempt',async()=>{

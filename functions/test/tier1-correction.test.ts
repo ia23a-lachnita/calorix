@@ -85,6 +85,26 @@ describe("correction callable", () => {
     ).rejects.toMatchObject({ code: "unavailable" });
   });
 
+  it("returns the assumed weight only when the app asks for it", async () => {
+    const infer = vi.fn(async () => ({
+      changes: [{ index: 0, grams: 70 }],
+      note: " 10 slices at about 7 g each ",
+    }));
+    const handle = createTier1CorrectionHandler(infer);
+    expect(await handle({ auth: uid, data: input })).toEqual({
+      changes: [{ index: 0, grams: 70 }],
+    });
+    expect(
+      await handle({ auth: uid, data: { ...input, explain: true } }),
+    ).toEqual({
+      changes: [{ index: 0, grams: 70 }],
+      note: "10 slices at about 7 g each",
+    });
+    await expect(
+      handle({ auth: uid, data: { ...input, explain: "yes" } }),
+    ).rejects.toMatchObject({ code: "invalid-argument" });
+  });
+
   it("redacts request and provider data from diagnostic log and error", async () => {
     const err = await createTier1CorrectionHandler(async () => {
       throw new Error("private-provider");

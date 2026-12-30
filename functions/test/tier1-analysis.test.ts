@@ -1,3 +1,4 @@
+import { TIER1_PROMPT } from '../src/tier1-analysis';
 import { describe, expect, it } from 'vitest';
 import { reconcileInventory, answerPreparation, estimateA0, parseInventory } from '../src/tier1-analysis';
 import { decodeTier1Output } from '../src/tier1-analysis';
@@ -61,4 +62,9 @@ it('supplies the same attributed oil component for offline Android adjustment', 
   const option=initial.question!.options.find(o=>o.id==='oil_10g');
   expect(option?.component?.source.recordId).toBe('usda:171413');
   expect(option?.component?.nutrients.kcal).toBeCloseTo(88.4);
+});
+
+it('tells the estimator that a sticky golden smear is usually honey, not oil',()=>{
+  expect(TIER1_PROMPT).toMatch(/usually honey or syrup, not oil/);
+  expect(TIER1_PROMPT).toMatch(/Select the oil record only when/);
 });
