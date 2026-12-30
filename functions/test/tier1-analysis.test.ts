@@ -68,3 +68,12 @@ it('tells the estimator that a sticky golden smear is usually honey, not oil',()
   expect(TIER1_PROMPT).toMatch(/usually honey or syrup, not oil/);
   expect(TIER1_PROMPT).toMatch(/Select the oil record only when/);
 });
+
+it('keeps a plausible piece count and drops a bad one without failing the estimate',()=>{
+  const piece=(value:unknown)=>decodeTier1Output(JSON.stringify(inventory({components:[{...rice,piece:value}]}))).components[0]?.piece;
+  expect(piece({one:'slice',many:'slices',count:20})).toEqual({one:'slice',many:'slices',count:20});
+  for(const bad of [{one:'slice',many:'slices',count:0},{one:'',many:'slices',count:3},{one:'slice',many:'slices',count:2.5},'20 slices'])expect(piece(bad)).toBeNull();
+  expect(piece(null)).toBeNull();
+  // Firestore rejects undefined values.
+  expect(reconcileInventory(inventory()).components[0]?.piece).toBeNull();
+});

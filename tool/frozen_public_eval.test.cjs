@@ -152,8 +152,10 @@ test('shared pair supports only the explicit research challenger while preservin
 test('challenger source pins require the exact frozen manifest, model, schema and successful one-call probe',t=>{
   const directory=path.join(temporary(t),'bundle'),bundle=buildFrozenBundle(sourceRepo,engine,directory);
   const audit=JSON.parse(fs.readFileSync(path.join(sourceRepo,'functions/eval/tier1-public/portion-audit-profile-v1.json')));
-  // The experiment stays pinned to the prompt it ran with, not to later production prompts.
-  const sourceEngine={...require(path.join(directory,'tier1-analysis.js')),TIER1_CHALLENGER_MODEL:'gemini-4-argon',TIER1_PROMPT:audit.prompt.slice(0,-audit.addendum.length-1)};
+  // The experiment stays pinned to the prompt and schema it ran with, not to later production ones.
+  const current=require(path.join(directory,'tier1-analysis.js')),schema=structuredClone(current.TIER1_RESPONSE_SCHEMA);
+  const item=schema.properties.components.items;delete item.properties.piece;item.required=item.required.filter(key=>key!=='piece');
+  const sourceEngine={...current,TIER1_RESPONSE_SCHEMA:schema,TIER1_CHALLENGER_MODEL:'gemini-4-argon',TIER1_PROMPT:audit.prompt.slice(0,-audit.addendum.length-1)};
   const manifest=fs.readFileSync(path.join(sourceRepo,'functions/eval/tier1-public/manifest-mealrange-v1.json'));
   const probeRaw=fs.readFileSync(path.join(sourceRepo,'functions/eval/tier1-public/vlm-challenger-probe-v1.json'));
   const hash=x=>require('node:crypto').createHash('sha256').update(x).digest('hex');
@@ -161,7 +163,7 @@ test('challenger source pins require the exact frozen manifest, model, schema an
   const validate=require('./run_bounded_vlm_experiment.cjs').validateModelPins;
   assert.doesNotThrow(()=>validate(profile,manifest,sourceEngine,bundle,probeRaw));
   for(const key of ['challengerModel','manifestSha256','promptSha256','responseSchemaSha256','analysisSourceSha256','catalogSourceSha256','dependencyLockSha256','probeReceiptSha256'])assert.throws(()=>validate({...profile,[key]:'wrong'},manifest,sourceEngine,bundle,probeRaw),/pin|drift|probe/i);
-  assert.throws(()=>validate(profile,manifest,{...sourceEngine,TIER1_PROMPT:require(path.join(directory,'tier1-analysis.js')).TIER1_PROMPT},bundle,probeRaw),/drift/);
+  assert.throws(()=>validate(profile,manifest,{...sourceEngine,TIER1_PROMPT:current.TIER1_PROMPT},bundle,probeRaw),/drift/);
   const badProbe=Buffer.from(JSON.stringify({...JSON.parse(probeRaw),successfulCompatibility:false}));
   assert.throws(()=>validate({...profile,probeReceiptSha256:hash(badProbe)},manifest,sourceEngine,bundle,badProbe),/probe/i);
 });
