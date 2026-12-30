@@ -94,6 +94,9 @@ class _FakeImageCompress extends UnsupportedFlutterImageCompress {
   final List<Uint8List> responses;
   int index = 0;
 
+  /// The call that throws, counted from 0.
+  int? failAt;
+
   @override
   Future<Uint8List?> compressWithFile(
     String path, {
@@ -109,7 +112,7 @@ class _FakeImageCompress extends UnsupportedFlutterImageCompress {
   }) async {
     final value =
         responses[index < responses.length ? index : responses.length - 1];
-    index++;
+    if (index++ == failAt) throw StateError('codec failed');
     return value;
   }
 }
@@ -375,6 +378,21 @@ void main() {
 
     expect(api.calls.map((call) => call.mealId), ['b', 'c']);
     expect(_prefsMap(preferences, _sharedRevisionsKey), {'c': 1});
+  });
+
+  test('a photo that fails to compress again does not hold up the others',
+      () async {
+    final api = _FakeApi();
+    await _mockPhoto([Uint8List(800001), Uint8List(120), Uint8List(120)]);
+    (FlutterImageCompressPlatform.instance as _FakeImageCompress).failAt = 1;
+    final sharing = MealSharing(api, await SharedPreferences.getInstance());
+    await sharing.setEnabled(true, _onTime);
+
+    await sharing.sync([
+      for (final id in ['a', 'b']) _meal(id, photoPath: photoPath)
+    ]);
+
+    expect(api.calls.map((call) => call.mealId), ['b']);
   });
 
   test('a failed share ends the run quietly and the next sync retries',

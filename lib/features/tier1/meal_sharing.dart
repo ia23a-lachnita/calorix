@@ -7,7 +7,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'analysis_failure.dart';
 import 'local_meal.dart';
 import 'tier1_cloud.dart';
 
@@ -287,17 +286,17 @@ class MealSharing {
     Uint8List bytes;
     try {
       bytes = await compressedPhoto(path);
-    } on AnalysisFailure {
+      if (bytes.length > _photoLimit) {
+        bytes = await FlutterImageCompress.compressWithFile(path,
+                minWidth: 1200,
+                minHeight: 1200,
+                quality: 60,
+                format: CompressFormat.jpeg,
+                keepExif: false) ??
+            Uint8List(0);
+      }
+    } catch (_) {
       return null;
-    }
-    if (bytes.length > _photoLimit) {
-      bytes = await FlutterImageCompress.compressWithFile(path,
-              minWidth: 1200,
-              minHeight: 1200,
-              quality: 60,
-              format: CompressFormat.jpeg,
-              keepExif: false) ??
-          Uint8List(0);
     }
     return bytes.isEmpty || bytes.length > _photoLimit ? null : bytes;
   }

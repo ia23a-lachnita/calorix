@@ -420,6 +420,8 @@ class Tier1Meal {
     if (!canCorrectPortions) {
       throw StateError('Original estimate cannot be recalculated');
     }
+    // A scale reading replaces counted pieces, volume or a batch share.
+    if (weighed == true) input = null;
     final (components, baseline) = _portionBasis();
     RangeError.checkValidIndex(index, components);
     final current = componentMassG(index);

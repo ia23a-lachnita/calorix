@@ -80,7 +80,7 @@ function toBuffer(value) {
 }
 
 async function run(db, out) {
-  const snapshot = await db.collection(COLLECTION).get();
+  const snapshot = await db.collection(COLLECTION).where('expiresAt', '>', Date.now()).get();
   await mkdir(out, {recursive: true, mode: 0o700});
   await chmod(out, 0o700);
   let meals = 0;

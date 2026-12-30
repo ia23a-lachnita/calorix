@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:calorix/core/time/clock.dart';
 import 'package:calorix/features/tier1/local_meal.dart';
 import 'package:calorix/features/tier1/local_meal_store.dart';
+import 'package:calorix/features/tier1/portion_input.dart';
 import 'package:calorix/features/tier1/tier1_app.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -80,6 +81,26 @@ Future<void> _dialog(WidgetTester tester) async {
 }
 
 void main() {
+  test('a scale reading replaces counted pieces, also at the same grams', () {
+    final pieces = PortionInput(
+        unit: 'pieces',
+        amount: 2,
+        numerator: 1,
+        denominator: 1,
+        referenceAmount: 1,
+        referenceGrams: 15,
+        referenceSource: 'user');
+    final counted = portionMeal()
+        .correctPortion(1, pieces.grams, at: DateTime(2026), input: pieces);
+    expect(counted.portionInputs, contains(1));
+
+    final weighed = counted.correctPortion(1, pieces.grams,
+        at: DateTime(2026), input: pieces, weighed: true);
+
+    expect(weighed.isWeighedComponent(1), isTrue);
+    expect(weighed.portionInputs, isNot(contains(1)));
+  });
+
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   test('weighed component saves even at the estimated grams and survives JSON',
