@@ -1,3 +1,24 @@
+## Tab order, meal sharing, scale weights, pieces in corrections — 2026-12-30
+
+**Verified on the Samsung** with the [signed build](https://github.com/ia23a-lachnita/calorix/actions/runs/52791204415) of `be4a3f3` (`9c5c5f08…`), full CI suite green. Server functions deployed the same day.
+
+- Tabs read History, Today, Scan, Goals, AI; swiping from Scan reaches Today, then History. The order was checked on `2f4ff93`, which has the same navigation code.
+- "Share meals to improve estimates" in Profile, off by default. A new photo meal arrived in the owner's project with photo and scale mark after leaving the meal; deleting a meal removed its copy, switching off removed the rest.
+- "only ate some of the slices, about 10 pieces" turned 180 g into 70 g. This also works in older installed versions, because the server changed; checked on `2f4ff93`.
+- Test meals, shared copies and the sample photo were removed. Sharing is off, automatic sending on.
+
+**Shared copies.** Collection `tier1Shared`, written only by `recoverTier1Meal` (`share`, `unshare`): meal text without local path, photo up to 800 kB, hashed owner, 90 days from the first share, purged hourly. Only photo meals taken after switching on. `functions/scripts/pull-shared-meals.mjs --out DIR` reads them with the owner's credentials and refuses a folder that git would track.
+
+**Scale weights.** "Weighed on a scale" in the portion dialog is stored as `metadata.weighedComponents` and shown with a scale icon. It replaces a counted quantity and is dropped when the grams change without it, the food is replaced or a new estimate arrives.
+
+**Accuracy so far.** Seven weighed foods from the owner: total calories 7 % too high, median weight error 13 %. The worst case, honey read as olive oil, is now named correctly in 5 of 5 tries (0 of 5 before); its weight is still too high. Too few foods for a general statement; the goal is 30.
+
+**Not checked on the phone.** Sharing while offline, photos above 800 kB and the 90-day expiry are covered by tests only.
+
+### Editing attempts
+
+2026-12-29 and 30 · subq-savant-1.5 through the Codex tool · Server storage and app part both complete with accurate reports in about 25 minutes each. The host fixed: one unreadable photo blocking later meals, off and on during a run, an empty list before the first load, the Firestore document limit, counted pieces kept beside a scale weight, and a direct clock read that CI caught.
+
 ## Shop products and "How much?" in Add food — 2026-12-25
 
 **Verified on the Samsung** with the [signed build](https://github.com/ia23a-lachnita/calorix/actions/runs/51726445225) of `dc4dea0` (`8c4737ef…`), full CI suite green.
