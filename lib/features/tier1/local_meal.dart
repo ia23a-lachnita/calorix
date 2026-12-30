@@ -4,6 +4,9 @@ import 'manual_nutrient_catalog.dart';
 import 'portion_input.dart';
 import 'packaged_drink.dart';
 
+/// A countable unit named by an estimate, such as 20 slices in 180 g.
+typedef ComponentPiece = ({String one, String many, int count});
+
 /// Local Tier1 records separate approximate served food from confirmed intake.
 class Tier1Nutrients {
   Tier1Nutrients({required this.kcal, this.proteinG, this.carbsG, this.fatG}) {
@@ -472,7 +475,12 @@ class Tier1Meal {
 
   /// Calories of one food at its current portion and record, by the same
   /// arithmetic as [_sumComponents]; null when its calories are unknown.
-  double? componentKcal(int index) {
+  double? componentKcal(int index) =>
+      componentKcalAt(index, componentMassG(index));
+
+  /// Calories of one food if it weighed [grams], by the same arithmetic as
+  /// [componentKcal]; null when its calories are unknown.
+  double? componentKcalAt(int index, double grams) {
     final (components, _) = _portionBasis();
     RangeError.checkValidIndex(index, components);
     final original = (components[index]['massG'] as num).toDouble();
@@ -481,7 +489,7 @@ class Tier1Meal {
     final kcal = record?.per100['kcal'] ??
         ((components[index]['nutrients'] as Map)['kcal'] as num?)?.toDouble();
     if (kcal == null) return null;
-    return kcal * componentMassG(index) / (record == null ? original : 100);
+    return kcal * grams / (record == null ? original : 100);
   }
 
   String componentName(int index) {
@@ -499,6 +507,47 @@ class Tier1Meal {
         (source['kind'] == 'database_match'
             ? source['recordId'] as String?
             : null);
+  }
+
+  /// The countable unit of one food, or null when the estimate has none.
+  /// Malformed saved data is ignored instead of failing the whole meal.
+  ComponentPiece? componentPiece(int index) {
+    try {
+      final (components, _) = _portionBasis();
+      RangeError.checkValidIndex(index, components);
+      final component = components[index];
+      final mass = (component['massG'] as num).toDouble();
+      if (!mass.isFinite || mass <= 0) return null;
+      final raw = component['piece'];
+      if (raw != null) {
+        if (raw is! Map) return null;
+        final one = raw['one'], many = raw['many'], count = raw['count'];
+        if (one is! String || many is! String || count is! int) return null;
+        final label = one.trim(), plural = many.trim();
+        if (label.isEmpty ||
+            plural.isEmpty ||
+            label.length > 40 ||
+            plural.length > 40 ||
+            count < 1 ||
+            count > 500) {
+          return null;
+        }
+        return (one: label, many: plural, count: count);
+      }
+      final recordId = componentRecordId(index);
+      final reference = recordId == null ? null : householdReferences[recordId];
+      if (reference == null || reference.unit != 'pieces') return null;
+      final gramsPerPiece = reference.grams / reference.amount;
+      if (!gramsPerPiece.isFinite || gramsPerPiece <= 0) return null;
+      final count = (mass / gramsPerPiece).round();
+      return (
+        one: 'piece',
+        many: 'pieces',
+        count: count < 1 ? 1 : (count > 500 ? 500 : count)
+      );
+    } catch (_) {
+      return null;
+    }
   }
 
   Tier1Meal correctFood(int index, String? recordId, {required DateTime at}) {

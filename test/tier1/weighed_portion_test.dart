@@ -13,6 +13,7 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../scan/support/fake_camera_service.dart';
 import 'support/dashboard_navigation.dart';
+import 'support/portion_dialog.dart';
 import 'support/portion_fixtures.dart';
 
 class _Store extends Tier1MealStore {
@@ -77,6 +78,7 @@ Future<void> _dialog(WidgetTester tester) async {
   await tester.tap(_editAlmond());
   await tester.pumpAndSettle();
   expect(find.byType(AlertDialog), findsOneWidget);
+  await openPortionGrams(tester);
   expect(_grams(), findsOneWidget);
 }
 
@@ -185,11 +187,15 @@ void main() {
 
     await _dialog(tester);
     expect(find.text('Weighed on a scale'), findsOneWidget);
-    expect(tester.widget<CheckboxListTile>(_weighedCheckbox()).value, isFalse);
+    // Opening the grams section by hand marks the food as weighed.
+    expect(tester.widget<CheckboxListTile>(_weighedCheckbox()).value, isTrue);
     expect(find.byIcon(Icons.scale_outlined), findsNothing);
 
     await tester.ensureVisible(_weighedCheckbox());
     await tester.pumpAndSettle();
+    await tester.tap(_weighedCheckbox());
+    await tester.pumpAndSettle();
+    expect(tester.widget<CheckboxListTile>(_weighedCheckbox()).value, isFalse);
     await tester.tap(_weighedCheckbox());
     await tester.pumpAndSettle();
     expect(tester.widget<CheckboxListTile>(_weighedCheckbox()).value, isTrue);

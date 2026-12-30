@@ -7,6 +7,7 @@ import 'package:calorix/features/tier1/local_meal_store.dart';
 import 'package:calorix/features/tier1/tier1_app.dart';
 import 'package:calorix/features/tier1/workflow_measurements.dart';
 import '../scan/support/fake_camera_service.dart';
+import 'support/portion_dialog.dart';
 import 'support/portion_fixtures.dart';
 
 class _Store extends Tier1MealStore {
@@ -251,10 +252,10 @@ void main() {
     await t.pumpAndSettle();
     expect(
         find.text(
-            'Portion: Rice, white, long-grain, regular, enriched, cooked'),
+            'Rice, white, long-grain, regular, enriched, cooked'),
         findsOneWidget);
     expect(find.textContaining('Original prediction: Almonds'), findsWidgets);
-    await t.enterText(find.widgetWithText(TextFormField, 'Portion (g)'), '86');
+    await enterPortionGrams(t, '86');
     await t.tap(find.text('Apply portion'));
     await t.pumpAndSettle();
     final event = sink.events.singleWhere((e) => e['kind'] == 'portion_saved');

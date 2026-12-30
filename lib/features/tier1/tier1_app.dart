@@ -27,8 +27,8 @@ import 'local_meal.dart';
 import 'packaged_drink.dart';
 import 'analysis_failure.dart';
 import 'manual_nutrient_catalog.dart';
-import 'portion_input.dart';
 import 'portion_input_dialog.dart';
+import 'portion_sheet.dart';
 import 'motion.dart';
 import 'tab_motion.dart';
 import 'food_selection_dialog.dart';
@@ -62,6 +62,24 @@ String _displayNutrient(double? value) {
 
 String _wholeGrams(double value) =>
     value > 0 && value < 1 ? '<1' : value.round().toString();
+
+/// The counted amount of one food, e.g. "about 20 slices" or "10 slices".
+String? _portionCountText(
+    {required ComponentPiece? piece,
+    required double? grams,
+    required double? originalGrams,
+    required bool exact}) {
+  if (piece == null ||
+      grams == null ||
+      originalGrams == null ||
+      originalGrams <= 0) {
+    return null;
+  }
+  final value = grams * piece.count / originalGrams;
+  final count = exact ? value : startingPieceCount(value);
+  final label = (count - 1).abs() < 1e-6 ? piece.one : piece.many;
+  return '${exact ? '' : 'about '}${_displayNutrient(count)} $label';
+}
 
 double? _numberFromField(TextEditingController controller, double? original) {
   final text = controller.text.trim();
@@ -2373,134 +2391,41 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
     final original = (component['massG'] as num).toDouble();
     final dialogStarted = _meter.foregroundExcludingWaitMs;
     _trace('portion_opened', {'portionIndex': index, 'fromG': current});
-    var gramsText = _displayNutrient(current), closed = false;
-    PortionInput? input;
-    var restore = false;
-    var weighed = opening.isWeighedComponent(index);
     var committed = false;
     int? dialogElapsed;
     int? measuredDialog() => _meter.timingValid ? dialogElapsed : null;
-    final form = GlobalKey<FormState>();
     setState(() => _busy = true);
     try {
-      final route = DialogRoute<double>(
+      final route = DialogRoute<PortionResult>(
           context: context,
-          builder: (dialogContext) => StatefulBuilder(
-              builder: (dialogContext, setDialogState) => AlertDialog(
-                  scrollable: true,
-                  title: Text('Portion: ${opening.componentName(index)}'),
-                  content: Form(
-                      key: form,
-                      child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                                'The photo estimate was ${_displayNutrient(original)} g. Enter 0 to leave this food out.'),
-                            if (opening.foodOverrides.containsKey(index))
-                              Text(
-                                  'Original prediction: ${component['name']}. Current food uses your selected nutrient record.'),
-                            if (opening.hasManualNutritionOverride)
-                              const Padding(
-                                  padding: EdgeInsets.symmetric(vertical: 8),
-                                  child: Text(
-                                      'Changing this portion replaces manual totals with a calculation from the listed foods.')),
-                            const SizedBox(height: 16),
-                            TextFormField(
-                                initialValue: gramsText,
-                                onChanged: (text) => gramsText = text,
-                                keyboardType:
-                                    const TextInputType.numberWithOptions(
-                                        decimal: true),
-                                decoration: const InputDecoration(
-                                    labelText: 'Portion (g)', errorMaxLines: 3),
-                                validator: (text) {
-                                  final n = double.tryParse(text?.trim() ?? '');
-                                  return n == null ||
-                                          !n.isFinite ||
-                                          n < 0 ||
-                                          n > 100000
-                                      ? 'Enter a finite weight from 0 to 100000 g'
-                                      : null;
-                                }),
-                            CheckboxListTile(
-                                contentPadding: EdgeInsets.zero,
-                                controlAffinity:
-                                    ListTileControlAffinity.leading,
-                                title: const Text('Weighed on a scale'),
-                                value: weighed,
-                                onChanged: (value) => setDialogState(
-                                    () => weighed = value ?? false)),
-                            TextButton(
-                                onPressed: () async {
-                                  final choice = await showDialog<PortionInput>(
-                                      context: dialogContext,
-                                      builder: (_) => PortionInputDialog(
-                                          originalGrams: original,
-                                          recordId:
-                                              opening.componentRecordId(index),
-                                          previous:
-                                              opening.portionInputs[index]));
-                                  if (choice == null ||
-                                      closed ||
-                                      !dialogContext.mounted) {
-                                    return;
-                                  }
-                                  input = choice;
-                                  weighed = false;
-                                  closed = true;
-                                  Navigator.pop(dialogContext, choice.grams);
-                                },
-                                child: const Text(
-                                    'Use pieces, volume or a batch share')),
-                            // In the content, not the action row: three
-                            // buttons do not fit there and stack vertically.
-                            TextButton.icon(
-                                onPressed: () {
-                                  if (closed) return;
-                                  closed = true;
-                                  restore = true;
-                                  weighed = false;
-                                  Navigator.pop(dialogContext, original);
-                                },
-                                icon: const Icon(Icons.restore, size: 18),
-                                label: const Text('Use original')),
-                          ])),
-                  actions: [
-                    TextButton(
-                        onPressed: () {
-                          if (closed) return;
-                          closed = true;
-                          Navigator.pop(dialogContext);
-                        },
-                        child: const Text('Cancel')),
-                    FilledButton(
-                        onPressed: () {
-                          if (closed) return;
-                          if (!form.currentState!.validate()) {
-                            _trace('portion_rejected', {'portionIndex': index});
-                            FocusScope.of(dialogContext).unfocus();
-                            return;
-                          }
-                          final grams =
-                              gramsText.trim() == _displayNutrient(current)
-                                  ? current
-                                  : double.parse(gramsText.trim());
-                          closed = true;
-                          Navigator.pop(dialogContext, grams);
-                        },
-                        child: const Text('Apply portion')),
-                  ])));
-      final grams = await Navigator.of(context).push(route);
+          builder: (dialogContext) => PortionSheet(
+              foodName: opening.componentName(index),
+              originalGrams: original,
+              currentGrams: current,
+              piece: opening.componentPiece(index),
+              foodReplaced: opening.foodOverrides.containsKey(index),
+              originalPrediction: component['name'] as String?,
+              hasManualNutritionOverride: opening.hasManualNutritionOverride,
+              weighed: opening.isWeighedComponent(index),
+              recordId: opening.componentRecordId(index),
+              previousInput: opening.portionInputs[index],
+              kcalAt: (grams) => opening.componentKcalAt(index, grams),
+              onRejected: () =>
+                  _trace('portion_rejected', {'portionIndex': index})));
+      final result = await Navigator.of(context).push(route);
       // Wait for the form/keyboard overlay to leave before saving or popping.
       await route.completed;
       dialogElapsed = _dialogDuration(dialogStarted);
-      if (grams == null) {
+      if (result == null) {
         _trace('portion_cancelled',
             {'portionIndex': index, 'dialogForegroundMs': measuredDialog()});
         return;
       }
       if (!mounted) return;
+      final grams = result.grams;
+      final input = result.input;
+      final restore = result.restore;
+      final weighed = result.weighed;
       final updated = opening.correctPortion(index, grams,
           at: widget.clock.now(),
           input: input ??
@@ -3994,6 +3919,16 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                                   final kcal = canCorrect
                                       ? _meal.componentKcal(index)
                                       : null;
+                                  final piece = canCorrect
+                                      ? _meal.componentPiece(index)
+                                      : null;
+                                  final pieceText = _portionCountText(
+                                    piece: piece,
+                                    grams: current,
+                                    originalGrams: original,
+                                    exact: _meal.portionInputs[index]?.unit ==
+                                        'pieces',
+                                  );
                                   final scheme = Theme.of(context).colorScheme;
                                   // One card per food: what it is in the ink colour, where
                                   // its numbers come from in the secondary colour, and both
@@ -4028,7 +3963,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                                                   children: [
                                                     TextSpan(
                                                       text:
-                                                          '$foodName · ${current == null ? c['massG'] : _displayNutrient(current)} g',
+                                                          '$foodName${pieceText == null ? '' : ' · $pieceText'} · ${current == null ? c['massG'] : _displayNutrient(current)} g',
                                                       style: Theme.of(
                                                         context,
                                                       ).textTheme.titleSmall,
@@ -4121,11 +4056,13 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                                           ),
                                         if (_meal.portionInputs[index]
                                             case final portion?)
-                                          Text(
-                                            portion.unit == 'batch'
-                                                ? '${portion.numerator}/${portion.denominator} of the photographed food'
-                                                : '${portion.numerator}/${portion.denominator} of ${_displayNutrient(portion.amount)} ${portion.unit}',
-                                          ),
+                                          if (portion.unit != 'pieces' ||
+                                              portion.referenceSource != 'photo')
+                                            Text(
+                                              portion.unit == 'batch'
+                                                  ? '${portion.numerator}/${portion.denominator} of the photographed food'
+                                                  : '${portion.numerator}/${portion.denominator} of ${_displayNutrient(portion.amount)} ${portion.unit}',
+                                            ),
                                         if (_meal.portionOverrides.containsKey(
                                           index,
                                         ))

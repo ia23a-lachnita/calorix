@@ -11,6 +11,7 @@ import 'package:calorix/features/tier1/local_meal_store.dart';
 import 'package:calorix/features/tier1/tier1_app.dart';
 import 'package:calorix/features/tier1/tier1_cloud.dart';
 import '../scan/support/fake_camera_service.dart';
+import 'support/portion_dialog.dart';
 import 'support/portion_fixtures.dart';
 
 class _Store extends Tier1MealStore {
@@ -107,11 +108,10 @@ Future<void> dialog(WidgetTester tester) async {
   await tester.tap(editAlmond());
   await tester.pumpAndSettle();
   expect(find.byType(AlertDialog), findsOneWidget);
-  expect(grams(), findsOneWidget);
 }
 
 Future<void> apply(WidgetTester tester, String value) async {
-  await tester.enterText(grams(), value);
+  await enterPortionGrams(tester, value);
   await tester.tap(find.text('Apply portion'));
   await tester.pumpAndSettle();
 }
@@ -125,7 +125,8 @@ void main() {
     final store = await _openMeal(tester);
     final otherFood = store.records.single.componentMassG(0);
     await dialog(tester);
-    await tester.tap(find.text('Use pieces, volume or a batch share'));
+    await openPortionGrams(tester);
+    await tester.tap(find.text('Other measures'));
     await tester.pumpAndSettle();
     await tester.enterText(
         find.widgetWithText(TextFormField, 'Share to log (e.g. 1/3)'), '1/3');
@@ -178,7 +179,7 @@ void main() {
     final store = await _openMeal(tester);
     final before = store.records.single.toJson();
     await dialog(tester);
-    await tester.enterText(grams(), '100001');
+    await enterPortionGrams(tester, '100001');
     expect(tester.testTextInput.isVisible, isTrue);
     await tester.tap(find.text('Apply portion'));
     await tester.pumpAndSettle();
@@ -200,6 +201,7 @@ void main() {
     final cloud = _Cloud(), store = await _openMeal(tester, cloud: cloud);
     final original = store.records.single;
     await dialog(tester);
+    await openPortionGrams(tester);
     expect(
         tester.widget<TextFormField>(grams()).controller?.text ??
             tester.widget<TextFormField>(grams()).initialValue,
@@ -259,7 +261,7 @@ void main() {
     final store = await _openMeal(tester);
     final before = store.records.single.toJson();
     await dialog(tester);
-    await tester.enterText(grams(), '86');
+    await enterPortionGrams(tester, '86');
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(store.records.single.toJson(), before);
@@ -366,7 +368,7 @@ void main() {
     final store = await _openMeal(tester);
     await dialog(tester);
     store.fail = true;
-    await tester.enterText(grams(), '86');
+    await enterPortionGrams(tester, '86');
     await tester.tap(find.text('Apply portion'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));

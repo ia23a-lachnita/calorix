@@ -33,6 +33,13 @@ class PortionInput {
         amount == 1) {
       return;
     }
+    // Counted pieces of the photographed food: the full piece count stands
+    // for the original mass.
+    if (referenceSource == 'photo' &&
+        unit == 'pieces' &&
+        referenceAmount >= 1) {
+      return;
+    }
     final reference = householdReferences[referenceSource];
     if (reference == null ||
         reference.unit != unit ||
