@@ -577,6 +577,15 @@ class Tier1Meal {
     }
   }
 
+  /// What one counted piece of this food weighs in this meal, such as 45 g for
+  /// a slice. Null when the meal has no count or the food was replaced.
+  double? componentPieceGrams(int index) {
+    final piece = componentPiece(index);
+    if (piece == null || foodOverrides.containsKey(index)) return null;
+    final (components, _) = _portionBasis();
+    return (components[index]['massG'] as num).toDouble() / piece.count;
+  }
+
   Tier1Meal correctFood(int index, String? recordId, {required DateTime at}) {
     final (components, baseline) = _portionBasis();
     RangeError.checkValidIndex(index, components);

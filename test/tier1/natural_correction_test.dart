@@ -132,6 +132,33 @@ void main() {
     });
     expect(find.text('Assumed: 10 slices at about 7 g each'), findsOneWidget);
     expect(find.text('Apple: 160 g → 70 g'), findsOneWidget);
+    // Foods that stay the same are not listed.
+    expect(find.textContaining('Almonds: '), findsNothing);
+  });
+
+  testWidgets('sends what one piece weighs in this meal', (tester) async {
+    final json = portionMeal().toJson();
+    final parts = (json['analysis'] as Map)['components'] as List;
+    (parts[0] as Map)['piece'] = {
+      'one': 'slice',
+      'many': 'slices',
+      'count': 8
+    };
+    final meal = Tier1Meal.fromJson(json);
+    final service = FakeCorrection({'changes': [], 'note': ''});
+    await tester.pumpWidget(MaterialApp(
+        home: Tier1CorrectionScreen(
+            meal: meal,
+            store: MemoryStore()..meal = meal,
+            service: service,
+            now: DateTime.now)));
+    await tester.enterText(
+        find.byKey(const ValueKey('correction-instruction')), 'two slices');
+    await tester.tap(find.text('Send correction'));
+    await tester.pumpAndSettle();
+    final first = (service.request!['components'] as List).first as Map;
+    expect(first['name'], 'Apple, 1 slice = 20 g');
+    expect(first['grams'], 160);
   });
 
   testWidgets('says what to write when nothing changes', (tester) async {

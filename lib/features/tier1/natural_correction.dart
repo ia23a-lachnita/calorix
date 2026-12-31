@@ -127,6 +127,15 @@ class _Tier1CorrectionScreenState extends State<Tier1CorrectionScreen> {
     });
   }
 
+  /// Adds the weight of one piece, so "two slices" uses this meal's own slice.
+  String _nameWithPiece(Tier1Meal meal, int index, String name) {
+    final piece = meal.componentPiece(index);
+    final grams = meal.componentPieceGrams(index);
+    if (piece == null || grams == null) return name;
+    final text = '$name, 1 ${piece.one} = ${fmt(grams)} g';
+    return text.length <= 160 ? text : name;
+  }
+
   void _changed() {
     _inputEpoch++;
     preview = null;
@@ -274,6 +283,10 @@ class _Tier1CorrectionScreenState extends State<Tier1CorrectionScreen> {
     try {
       if (legacy) {
         final items = components(original);
+        for (final item in items) {
+          item['name'] = _nameWithPiece(
+              original, item['index'] as int, item['name'] as String);
+        }
         final result = await widget.service.propose({
           'consent': 'tier1-correction-v1',
           'instruction': text,
@@ -519,8 +532,9 @@ class _Tier1CorrectionScreenState extends State<Tier1CorrectionScreen> {
             Text('Review suggested changes',
                 style: Theme.of(context).textTheme.titleLarge),
             for (var i = 0; i < components(current).length; i++)
-              Text(
-                  '${current.componentName(i)}: ${fmt(current.componentMassG(i))} g → ${fmt(candidate.componentMassG(i))} g'),
+              if (current.componentMassG(i) != candidate.componentMassG(i))
+                Text(
+                    '${current.componentName(i)}: ${fmt(current.componentMassG(i))} g → ${fmt(candidate.componentMassG(i))} g'),
             if (note.isNotEmpty) Text('Assumed: $note'),
             const SizedBox(height: 8),
             Text(
