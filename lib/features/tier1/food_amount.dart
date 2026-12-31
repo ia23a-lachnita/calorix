@@ -281,9 +281,17 @@ class _FoodAmountStepState extends State<FoodAmountStep> {
     });
   }
 
+  bool _countFits(int value) {
+    final index = _selectedPortion;
+    return index != null &&
+        value >= 1 &&
+        value <= maxPortionCount &&
+        _food.portions[index].grams * value <= foodAmountMaxGrams;
+  }
+
   void _setCount(int value) {
     final index = _selectedPortion;
-    if (index == null || value < 1 || value > maxPortionCount) return;
+    if (index == null || !_countFits(value)) return;
     setState(() {
       _count = value;
       _grams.text = _formatAmount(_food.portions[index].grams * value);
@@ -761,7 +769,10 @@ class _FoodAmountStepState extends State<FoodAmountStep> {
           ],
           textInputAction: TextInputAction.done,
           onChanged: (_) => setState(() {
-            if (_hasPortions) _selectedPortion = null;
+            if (_hasPortions) {
+              _selectedPortion = null;
+              _count = 1;
+            }
           }),
           decoration: InputDecoration(
             labelText: 'Amount (g)',
@@ -794,9 +805,7 @@ class _FoodAmountStepState extends State<FoodAmountStep> {
               ),
               TextButton(
                 key: const ValueKey('food-amount-plus'),
-                onPressed: widget.enabled &&
-                        _selectedPortion != null &&
-                        _count < maxPortionCount
+                onPressed: widget.enabled && _countFits(_count + 1)
                     ? () => _setCount(_count + 1)
                     : null,
                 child: const Text('+'),

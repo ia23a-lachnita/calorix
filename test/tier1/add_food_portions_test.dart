@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:calorix/features/tier1/food_amount.dart';
 import 'package:calorix/features/tier1/food_picture_grid.dart';
@@ -149,6 +148,14 @@ void main() {
     expect(gramsText(tester), '45');
     expect(find.text('1 ×'), findsOneWidget);
 
+    await tester.tap(find.byKey(const ValueKey('food-amount-plus')));
+    await tester.pump();
+    expect(find.text('2 ×'), findsOneWidget);
+    await tester.enterText(
+        find.byKey(const ValueKey('food-amount-input')), '100');
+    await tester.pump();
+    expect(find.text('1 ×'), findsOneWidget);
+
     await tester.tap(find.byKey(const ValueKey('food-amount-chip-1 thin slice')));
     await tester.pump();
     expect(gramsText(tester), '30');
@@ -182,6 +189,46 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('food-amount-add')));
     await tester.pump();
     expect(addedGrams, 65);
+  });
+
+  testWidgets('the stepper stops before the largest allowed amount',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: FoodAmountStep(
+          food: currentAddFoodCatalog().byId['ch:1535']!,
+          onAdd: (_, __) {},
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 15; i++) {
+      await tester.tap(find.byKey(const ValueKey('food-amount-plus')));
+      await tester.pump();
+    }
+    // 12 whole pizzas of 400 g; a thirteenth would pass 5000 g.
+    expect(find.text('12 ×'), findsOneWidget);
+    expect(gramsText(tester), '4800');
+  });
+
+  test('a hand-picked food drops food choices of an earlier estimate', () {
+    final catalog = currentAddFoodCatalog();
+    AddFoodPart part(String id, double grams) =>
+        AddFoodPart(food: catalog.byId[id]!, grams: grams);
+    Tier1Meal save(Tier1Meal meal, List<AddFoodPart> parts) =>
+        meal.withManualAnalysis(
+            name: 'Bread',
+            nutrients: sumAddFoodParts(parts),
+            analysis: buildAddFoodAnalysis(mealName: 'Bread', parts: parts),
+            metadata: const {});
+    final first = save(
+        Tier1Meal(id: 'm', name: 'Meal', capturedAt: DateTime(2026, 12, 31)),
+        [part('ch:829', 45), part('usda:173410', 10), part('ch:691', 20)]);
+    final changed =
+        first.correctFood(2, manualFoods.first.id, at: DateTime(2026, 12, 31));
+    final again = save(changed, [part('ch:829', 45), part('ch:691', 20)]);
+    expect(again.foodOverrides, isEmpty);
+    expect(again.componentName(1), 'Ham');
   });
 
   testWidgets('German and umlaut searches work in the Add food picker',

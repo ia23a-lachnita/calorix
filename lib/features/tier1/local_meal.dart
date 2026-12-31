@@ -886,6 +886,7 @@ class Tier1Meal {
         analysisPending: false,
         portionOverrides: const {},
         portionInputs: const {},
+        foodOverrides: const {},
         adjustmentHistory: served == null && this.analysis == null
             ? adjustmentHistory
             : _record('manual_totals', at,
