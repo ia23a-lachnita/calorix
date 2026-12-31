@@ -345,7 +345,7 @@ function buildResult(
         throw new InvalidPhotoCorrectionOutput();
       seen.add(change.index);
       const component = data.components[change.index];
-      if (component?.grams === null && !change.label)
+      if (component?.grams === null && change.grams > 0 && !change.label)
         throw new InvalidPhotoCorrectionOutput();
     } else if (change.grams === 0 || !change.label) {
       throw new InvalidPhotoCorrectionOutput();
@@ -364,7 +364,7 @@ function buildResult(
       name,
       grams: change.grams,
       nutrients,
-      piece: change.piece,
+      piece: change.grams > 0 ? change.piece : null,
       weighed: change.weighed,
       reason: truncateText(change.reason, 160),
     };

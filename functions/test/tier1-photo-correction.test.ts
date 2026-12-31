@@ -17,6 +17,7 @@ import type { PhotoCorrectionRequest } from "../src/tier1-photo-correction";
 import {
   PHOTO_CORRECTION_PROMPT,
   PHOTO_CORRECTION_RESPONSE_WIRE,
+  InvalidPhotoCorrectionOutput,
   MAX_CORRECTION_PHOTO_BASE64_LENGTH,
   createTier1PhotoCorrectionHandler,
   inferCorrection,
@@ -570,5 +571,90 @@ describe("tier1 photo correction inference", () => {
       text: "not json",
     });
     await expect(inferCorrection(request())).rejects.toThrow();
+  });
+});
+
+describe("tier1 photo correction accepted answers", () => {
+  const run = (answer: unknown, data: unknown = request()) =>
+    createTier1PhotoCorrectionHandler(async () => answer)({ auth: uid, data });
+  const piece = { one: "slice", many: "slices", count: 3 };
+
+  it("adds a missing food", async () => {
+    const result = await run(
+      modelOutput([modelChange({ index: null, name: "Mayonnaise", grams: 50 })]),
+    );
+    expect(result.changes[0]).toMatchObject({
+      index: null,
+      name: "Mayonnaise",
+      grams: 50,
+    });
+    expect(result.changes[0]?.nutrients?.kcal).toBeGreaterThan(0);
+  });
+
+  it("keeps the current nutrients for a weighed food and a valid piece", async () => {
+    const result = await run(
+      modelOutput([modelChange({ grams: 132, label: null, weighed: true, piece })]),
+    );
+    expect(result.changes[0]).toMatchObject({
+      grams: 132,
+      nutrients: null,
+      weighed: true,
+      piece,
+    });
+  });
+
+  it("returns only a note when a photo changes nothing", async () => {
+    expect(await run({ changes: [], note: "The label is not readable." })).toEqual({
+      changes: [],
+      note: "The label is not readable.",
+    });
+  });
+
+  it("accepts photos without a sentence or original photo", async () => {
+    const data: Record<string, unknown> = { ...request(), instruction: "" };
+    delete data.mealPhoto;
+    expect((await run(modelOutput([modelChange()]), data)).changes).toHaveLength(1);
+  });
+
+  it("sets or removes a food whose amount was unknown", async () => {
+    const set = await run(modelOutput([modelChange({ index: 1, grams: 40 })]));
+    expect(set.changes[0]?.nutrients).not.toBeNull();
+    const removed = await run(
+      modelOutput([modelChange({ index: 1, grams: 0, label: null, piece })]),
+    );
+    expect(removed.changes[0]).toMatchObject({
+      grams: 0,
+      nutrients: null,
+      piece: null,
+    });
+  });
+
+  it.each([
+    [Object.assign(new Error("private"), { status: 429 }), "http_429"],
+    [Object.assign(new Error("private"), { status: 503 }), "http_503"],
+    [new InvalidPhotoCorrectionOutput(), "invalid_output"],
+    [new Error("private"), "inference_failure"],
+  ])("reports a safe category for a failed request", async (failure, category) => {
+    await expect(
+      createTier1PhotoCorrectionHandler(async () => {
+        throw failure;
+      })({ auth: uid, data: request() }),
+    ).rejects.toMatchObject({
+      code: "unavailable",
+      details: { failureCategory: category },
+    });
+  });
+
+  it("does not announce an original photo that was not sent", async () => {
+    mock.generate.mockResolvedValue({
+      modelVersion: "gemini-3.8-flash",
+      text: '{"changes":[],"note":""}',
+    });
+    const data = request();
+    delete data.mealPhoto;
+    await inferCorrection(data);
+    const sent = JSON.stringify(mock.generate.mock.lastCall?.[0].contents);
+    expect(sent).toContain("Added photo 1:");
+    expect(sent).not.toContain('"Original meal photo:"');
   });
 });
