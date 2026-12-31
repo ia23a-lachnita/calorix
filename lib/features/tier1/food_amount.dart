@@ -72,12 +72,11 @@ List<FoodAmountChoice> _otherAmountChoices(AddFood food) {
             count == 1 ? '1 piece' : '$count pieces', count * perPiece),
     ]);
   }
-  final small = RegExp(r'\b(oil|butter|dressing|mayonnaise)\b',
-          caseSensitive: false)
-      .hasMatch(food.name);
-  final amounts = small
-      ? const <double>[5, 10, 15, 30]
-      : const <double>[50, 100, 150, 200];
+  final small =
+      RegExp(r'\b(oil|butter|dressing|mayonnaise)\b', caseSensitive: false)
+          .hasMatch(food.name);
+  final amounts =
+      small ? const <double>[5, 10, 15, 30] : const <double>[50, 100, 150, 200];
   return List.unmodifiable([
     for (final grams in amounts)
       FoodAmountChoice('${_formatAmount(grams)} g', grams),
@@ -97,9 +96,9 @@ double _initialOtherAmountGrams(AddFood food) {
   if (reference != null && reference.unit == 'pieces') {
     return reference.grams / reference.amount;
   }
-  final small = RegExp(r'\b(oil|butter|dressing|mayonnaise)\b',
-          caseSensitive: false)
-      .hasMatch(food.name);
+  final small =
+      RegExp(r'\b(oil|butter|dressing|mayonnaise)\b', caseSensitive: false)
+          .hasMatch(food.name);
   return small ? 10 : 100;
 }
 
@@ -264,8 +263,8 @@ class _FoodAmountStepState extends State<FoodAmountStep> {
           text: _formatAmount(_food.portions[_selectedPortion!].grams));
     } else if (record != null) {
       _choices = foodAmountChoices(record);
-      _grams =
-          TextEditingController(text: _formatAmount(initialFoodAmountGrams(record)));
+      _grams = TextEditingController(
+          text: _formatAmount(initialFoodAmountGrams(record)));
     } else {
       _choices = _otherAmountChoices(_food);
       _grams = TextEditingController(
@@ -374,9 +373,7 @@ class _FoodAmountStepState extends State<FoodAmountStep> {
 
   String _toppingSummary(_ToppingRow row) {
     final grams = '${_formatAmount(row.grams)} g';
-    return row.portionLabel == null
-        ? grams
-        : '${row.portionLabel} · $grams';
+    return row.portionLabel == null ? grams : '${row.portionLabel} · $grams';
   }
 
   Future<void> _editTopping(int index) async {
@@ -403,8 +400,7 @@ class _FoodAmountStepState extends State<FoodAmountStep> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(food.name,
-                    style: Theme.of(context).textTheme.titleMedium),
+                Text(food.name, style: Theme.of(context).textTheme.titleMedium),
                 if (food.portions.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   Wrap(
@@ -527,13 +523,13 @@ class _FoodAmountStepState extends State<FoodAmountStep> {
                                     : Image.asset(topping.photo!.asset,
                                         fit: BoxFit.cover,
                                         errorBuilder: (_, __, ___) =>
-                                            AddFoodIcon(food: topping, size: 22)),
+                                            AddFoodIcon(
+                                                food: topping, size: 22)),
                               ),
                               title: Text(topping.name),
-                              subtitle: topping.germanName.isEmpty ||
-                                      topping.germanName == topping.name
+                              subtitle: topping.shownGermanName.isEmpty
                                   ? null
-                                  : Text(topping.germanName),
+                                  : Text(topping.shownGermanName),
                               onTap: _toppings.length >= maxToppings
                                   ? null
                                   : () {
@@ -655,8 +651,7 @@ class _FoodAmountStepState extends State<FoodAmountStep> {
                 IconButton(
                   key: ValueKey('topping-remove-$i'),
                   tooltip: 'Remove ${_toppings[i].food.name}',
-                  onPressed:
-                      widget.enabled ? () => _removeTopping(i) : null,
+                  onPressed: widget.enabled ? () => _removeTopping(i) : null,
                   icon: const Icon(Icons.close),
                 ),
               ],
@@ -689,14 +684,22 @@ class _FoodAmountStepState extends State<FoodAmountStep> {
               ),
             ),
             const SizedBox(height: 4),
-            Text(
-              topping.name,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurface,
-                height: 1.15,
+            // Always two lines high, so the pictures line up.
+            SizedBox(
+              height: MediaQuery.textScalerOf(context)
+                          .scale(theme.textTheme.bodySmall?.fontSize ?? 12) *
+                      1.15 *
+                      2 +
+                  2,
+              child: Text(
+                topping.name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurface,
+                  height: 1.15,
+                ),
               ),
             ),
           ],
@@ -746,8 +749,7 @@ class _FoodAmountStepState extends State<FoodAmountStep> {
     final photo = shown.photo;
     final grams = parseFoodAmount(_grams.text);
     final parts = <AddFoodPart>[
-      if (grams != null)
-        AddFoodPart(food: _food, grams: grams),
+      if (grams != null) AddFoodPart(food: _food, grams: grams),
       if (grams != null)
         for (final row in _toppings)
           AddFoodPart(food: row.food, grams: row.grams),
@@ -759,8 +761,7 @@ class _FoodAmountStepState extends State<FoodAmountStep> {
         ? [
             for (var i = 0; i < _food.portions.length; i++)
               ChoiceChip(
-                key: ValueKey(
-                    'food-amount-chip-${_food.portions[i].label}'),
+                key: ValueKey('food-amount-chip-${_food.portions[i].label}'),
                 label: Text(_food.portions[i].label),
                 selected: _selectedPortion == i,
                 onSelected: widget.enabled ? (_) => _selectPortion(i) : null,
@@ -771,8 +772,7 @@ class _FoodAmountStepState extends State<FoodAmountStep> {
               ChoiceChip(
                 key: ValueKey('food-amount-chip-${choice.label}'),
                 label: Text(choice.label),
-                selected:
-                    grams != null && (grams - choice.grams).abs() < 1e-9,
+                selected: grams != null && (grams - choice.grams).abs() < 1e-9,
                 onSelected:
                     widget.enabled ? (_) => _selectChip(choice.grams) : null,
               ),
@@ -801,14 +801,17 @@ class _FoodAmountStepState extends State<FoodAmountStep> {
         ),
         const SizedBox(height: 12),
         Text(
-          shown.name,
+          _mix == null || _unchangedMix != null
+              ? shown.name
+              : addFoodMealName(_food, [for (final row in _toppings) row.food]),
           key: const ValueKey('food-amount-title'),
           style: theme.textTheme.headlineSmall,
         ),
-        if (shown.germanName.isNotEmpty && shown.germanName != shown.name) ...[
+        if (shown.shownGermanName.isNotEmpty &&
+            (_mix == null || _unchangedMix != null)) ...[
           const SizedBox(height: 2),
           Text(
-            shown.germanName,
+            shown.shownGermanName,
             key: const ValueKey('food-amount-german-name'),
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
@@ -856,9 +859,10 @@ class _FoodAmountStepState extends State<FoodAmountStep> {
             children: [
               TextButton(
                 key: const ValueKey('food-amount-minus'),
-                onPressed: widget.enabled && _selectedPortion != null && _count > 1
-                    ? () => _setCount(_count - 1)
-                    : null,
+                onPressed:
+                    widget.enabled && _selectedPortion != null && _count > 1
+                        ? () => _setCount(_count - 1)
+                        : null,
                 child: const Text('−'),
               ),
               Text(
@@ -915,8 +919,7 @@ class _AmountResult extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final kcal =
-        nutrients == null ? '—' : '${nutrients!.kcal.round()} kcal';
+    final kcal = nutrients == null ? '—' : '${nutrients!.kcal.round()} kcal';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -959,4 +962,3 @@ class _AmountResult extends StatelessWidget {
     );
   }
 }
-

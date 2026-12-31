@@ -305,7 +305,7 @@ void main() {
 
     expect(store.records, hasLength(1));
     final saved = store.records.single;
-    expect(saved.name, 'Dark bread (Ruchbrot) with Butter, Ham');
+    expect(saved.name, 'Dark bread (Ruchbrot) with butter and ham');
     expect(saved.served!.kcal, closeTo(expected, 1e-6));
     expect(saved.metadata['manualFood'], {
       'id': 'ch:829',
@@ -374,11 +374,17 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('topping-remove-0')));
     await tester.pumpAndSettle();
+    expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('food-amount-title')))
+            .data,
+        'Baguette with ham');
+    expect(find.byKey(const ValueKey('food-amount-german-name')), findsNothing);
     await tester.ensureVisible(find.byKey(const ValueKey('food-amount-add')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('food-amount-add')));
     await tester.pumpAndSettle();
-    expect(store.records.single.name, 'Baguette with Ham');
+    expect(store.records.single.name, 'Baguette with ham');
     expect((store.records.single.metadata['manualFood'] as Map)['id'], 'ch:845');
   });
 
@@ -419,7 +425,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('food-amount-add')));
     await tester.pumpAndSettle();
     final saved = store.records.single;
-    expect(saved.name, 'Dark bread (Ruchbrot) with Ham');
+    expect(saved.name, 'Dark bread (Ruchbrot) with ham');
     expect((saved.analysis!['components'] as List), hasLength(2));
   });
 

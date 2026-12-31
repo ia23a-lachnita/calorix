@@ -154,7 +154,16 @@ class AddFood {
 
   final String id;
   final String name;
+
+  /// German names, the usual one first, then others that only help searching.
   final String germanName;
+
+  /// The German name to show, or empty when it adds nothing.
+  String get shownGermanName {
+    final first = germanName.split(', ').first;
+    return first == name ? '' : first;
+  }
+
   final String description;
 
   /// kcal, proteinG, carbsG and fatG per 100 g. Unknown values are null.
@@ -207,7 +216,8 @@ class AddFood {
     }
     return Tier1Nutrients(
       kcal: kcal * factor,
-      proteinG: per100['proteinG'] == null ? null : per100['proteinG']! * factor,
+      proteinG:
+          per100['proteinG'] == null ? null : per100['proteinG']! * factor,
       carbsG: per100['carbsG'] == null ? null : per100['carbsG']! * factor,
       fatG: per100['fatG'] == null ? null : per100['fatG']! * factor,
     );
@@ -241,8 +251,7 @@ class _IndexedFood {
     nameBase = _normalizeFoodText(food.name, expandUmlauts: false);
     nameExpanded = _normalizeFoodText(food.name, expandUmlauts: true);
     germanBase = _normalizeFoodText(food.germanName, expandUmlauts: false);
-    germanExpanded =
-        _normalizeFoodText(food.germanName, expandUmlauts: true);
+    germanExpanded = _normalizeFoodText(food.germanName, expandUmlauts: true);
     final synonyms = food.synonyms.where((word) => word.trim().isNotEmpty);
     final text = [food.name, food.germanName, ...synonyms].join(' ');
     baseText = _normalizeFoodText(text, expandUmlauts: false);
@@ -757,7 +766,7 @@ AddFood _swissAddFood(SwissFoodRecord record,
 AddFood _builtInAddFood(ManualFoodRecord record, SwissPortionRow? row) {
   return AddFood(
     id: record.id,
-    name: foodShortName(record),
+    name: row?.en ?? foodShortName(record),
     germanName: row?.de ?? '',
     description: record.description,
     per100: {
@@ -842,7 +851,8 @@ AddFoodCatalog buildAddFoodCatalog({SwissFoodCatalog? catalog}) {
       if (row.id.startsWith('usda:') || hidden.contains(row.id)) continue;
       final record = source.record(row.id);
       if (record == null) continue;
-      swissByRow[row.id] = _swissAddFood(record, row: row, inPortionTable: true);
+      swissByRow[row.id] =
+          _swissAddFood(record, row: row, inPortionTable: true);
     }
     for (final record in source.records) {
       if (hidden.contains(record.id) || swissRows.containsKey(record.id)) {
@@ -944,8 +954,9 @@ List<AddFood> searchAddFoods(String query,
     {List<AddFood>? foods, SwissFoodCatalog? catalog}) {
   final trimmed = query.trim();
   if (trimmed.isEmpty) {
-    final built =
-        catalog != null ? buildAddFoodCatalog(catalog: catalog) : currentAddFoodCatalog();
+    final built = catalog != null
+        ? buildAddFoodCatalog(catalog: catalog)
+        : currentAddFoodCatalog();
     return List.unmodifiable(
         [for (final group in built.emptySearchGroups) ...group.foods]);
   }
@@ -995,7 +1006,7 @@ class AddFoodPart {
   }
 
   String get preparation {
-    if (food.isSwiss) return 'per 100 g edible portion';
+    if (food.isSwiss) return '';
     return manualFood(food.id)?.preparation ?? '';
   }
 
@@ -1035,8 +1046,9 @@ Tier1Nutrients sumAddFoodParts(List<AddFoodPart> parts) {
     protein = protein == null || nutrients.proteinG == null
         ? null
         : protein + nutrients.proteinG!;
-    carbs =
-        carbs == null || nutrients.carbsG == null ? null : carbs + nutrients.carbsG!;
+    carbs = carbs == null || nutrients.carbsG == null
+        ? null
+        : carbs + nutrients.carbsG!;
     fat = fat == null || nutrients.fatG == null ? null : fat + nutrients.fatG!;
   }
   return Tier1Nutrients(
@@ -1065,10 +1077,24 @@ Map<String, dynamic> buildAddFoodAnalysis({
   };
 }
 
+/// Toppings that keep their capital letter inside a meal name.
+const _properFoodNames = [
+  'Appenzeller', 'Brie', 'Camembert', 'Emmental', 'Gruyère', 'Lyoner', //
+  'Mostbröckli', 'Tête de Moine', 'Tilsit',
+];
+
 String addFoodMealName(AddFood food, List<AddFood> toppings) {
-  final name = toppings.isEmpty
-      ? food.name
-      : '${food.name} with ${toppings.map((item) => item.name).join(', ')}';
+  final names = [
+    for (final item in toppings)
+      _properFoodNames.any(item.name.startsWith)
+          ? item.name
+          : item.name[0].toLowerCase() + item.name.substring(1),
+  ];
+  final name = switch (names) {
+    [] => food.name,
+    [final only] => '${food.name} with $only',
+    _ => '${food.name} with ${names.sublist(0, names.length - 1).join(', ')} '
+        'and ${names.last}',
+  };
   return name.length <= 160 ? name : name.substring(0, 160);
 }
-

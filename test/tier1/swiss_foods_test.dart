@@ -183,6 +183,21 @@ void main() {
     expect(foods.byId.containsKey('ch:1572'), isFalse);
   });
 
+  test('meal names read like a sentence and only one German name is shown', () {
+    final bread = foods.byId['ch:829']!;
+    AddFood food(String id) => foods.byId[id]!;
+    expect(addFoodMealName(bread, []), 'Dark bread (Ruchbrot)');
+    expect(addFoodMealName(bread, [food('ch:691')]),
+        'Dark bread (Ruchbrot) with ham');
+    expect(
+        addFoodMealName(
+            bread, [food('usda:173410'), food('ch:530'), food('usda:170457')]),
+        'Dark bread (Ruchbrot) with butter, Gruyère and tomato');
+    expect(foods.byId['mix:kebab']!.shownGermanName, 'Kebab');
+    expect(foods.toppings.take(5).map((topping) => topping.name),
+        ['Butter', 'Ham', 'Emmental', 'Salami', 'Jam']);
+  });
+
   test('apfel returns the built-in apple with its picture first', () {
     final results = searchAddFoods('apfel', catalog: catalog);
     expect(results.first.id, 'usda:171688');

@@ -359,7 +359,8 @@ class AddFoodPictureTile extends StatelessWidget {
     return Semantics(
       button: true,
       enabled: enabled,
-      label: '${food.name}${food.germanName.isEmpty || food.germanName == food.name ? '' : ', ${food.germanName}'}, $subtitle',
+      label:
+          '${food.name}${food.shownGermanName.isEmpty ? '' : ', ${food.shownGermanName}'}, $subtitle',
       onTap: enabled ? onTap : null,
       excludeSemantics: true,
       child: Material(
@@ -375,7 +376,8 @@ class AddFoodPictureTile extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(child: image),
+              // A fixed shape, so pictures in a row line up.
+              AspectRatio(aspectRatio: 4 / 3, child: image),
               Padding(
                 padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
                 child: Column(
@@ -389,10 +391,9 @@ class AddFoodPictureTile extends StatelessWidget {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    if (food.germanName.isNotEmpty &&
-                        food.germanName != food.name)
+                    if (food.shownGermanName.isNotEmpty)
                       Text(
-                        food.germanName,
+                        food.shownGermanName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
@@ -475,4 +476,3 @@ class FoodPhotoFallback extends StatelessWidget {
         ),
       );
 }
-
