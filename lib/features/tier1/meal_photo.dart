@@ -68,9 +68,7 @@ class MealPhotoPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    void open() => Navigator.of(context).push<void>(MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (_) => _MealPhotoViewer(photoPath: photoPath)));
+    void open() => showMealPhoto(context, photoPath);
     Widget preview = Material(
         color: colors.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(24),
@@ -117,8 +115,14 @@ class MealPhotoPreview extends StatelessWidget {
   }
 }
 
-class _MealPhotoViewer extends StatelessWidget {
-  const _MealPhotoViewer({required this.photoPath});
+/// Opens the full-screen viewer for one saved photo.
+Future<void> showMealPhoto(BuildContext context, String photoPath) =>
+    Navigator.of(context).push<void>(MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => MealPhotoViewer(photoPath: photoPath)));
+
+class MealPhotoViewer extends StatelessWidget {
+  const MealPhotoViewer({super.key, required this.photoPath});
   final String photoPath;
 
   @override

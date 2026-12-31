@@ -39,6 +39,26 @@ class FirebaseTier1Cloud implements Tier1Cloud {
   }
 }
 
+/// Compresses [photoPath] to a JPEG of at most [limit] bytes, trying a smaller
+/// second step when needed. Null when the photo is unreadable or still too big.
+Future<Uint8List?> compressedPhotoWithin(String photoPath, int limit) async {
+  try {
+    var bytes = await compressedPhoto(photoPath);
+    if (bytes.length > limit) {
+      bytes = await FlutterImageCompress.compressWithFile(photoPath,
+              minWidth: 1200,
+              minHeight: 1200,
+              quality: 60,
+              format: CompressFormat.jpeg,
+              keepExif: false) ??
+          Uint8List(0);
+    }
+    return bytes.isEmpty || bytes.length > limit ? null : bytes;
+  } catch (_) {
+    return null;
+  }
+}
+
 Future<Uint8List> compressedPhoto(String photoPath) async {
   final Uint8List? bytes;
   try {

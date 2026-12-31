@@ -136,6 +136,7 @@ class PilotCorrectionHistoryScreen extends StatelessWidget {
           'manual_totals',
           'rename',
           'preparation_answer',
+          'photo_added',
         }.contains(event['kind'])) {
           entries.add((meal, event));
         }
@@ -181,6 +182,7 @@ class PilotCorrectionHistoryScreen extends StatelessWidget {
                   'manual_totals' => 'Totals edited',
                   'rename' => 'Meal renamed',
                   'preparation_answer' => 'Preparation updated',
+                  'photo_added' => 'Photo added',
                   _ => 'Meal changed',
                 };
                 return Padding(
@@ -262,6 +264,7 @@ class PilotProfileScreen extends StatelessWidget {
                   'manual_totals',
                   'rename',
                   'preparation_answer',
+                  'photo_added',
                 }.contains(e['kind']),
               )
               .length,

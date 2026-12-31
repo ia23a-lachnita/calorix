@@ -449,7 +449,17 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
       return;
     }
     if (_camera is GalleryRecovery) {
-      await _importGallery(recover: true);
+      if (await _store!.consumeExtraPhotoGalleryMarker()) {
+        // The app died while an extra-photo picker was open. Android returns
+        // that image now; discard it instead of importing a new meal.
+        try {
+          await (_camera as GalleryRecovery).recoverGalleryImage();
+        } catch (_) {
+          // The marker is already gone and no meal was created.
+        }
+      } else {
+        await _importGallery(recover: true);
+      }
     }
     // Only now: the recovery above keeps the page busy, which would turn a
     // hold that started the app away.
@@ -714,6 +724,7 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
             lookup: widget.lookup,
             alerts: widget.alerts,
             cloud: widget.cloud,
+            camera: _camera,
             correction: widget.correction,
             sendPhotos: _sendPhotosStore,
             clock: widget.clock,
@@ -1737,6 +1748,7 @@ class _MealEditor extends StatefulWidget {
       this.lookup,
       this.alerts,
       this.cloud,
+      this.camera,
       this.correction,
       required this.sendPhotos,
       required this.clock,
@@ -1755,6 +1767,7 @@ class _MealEditor extends StatefulWidget {
   final ProductLookup? lookup;
   final EstimateAlerts? alerts;
   final Tier1Cloud? cloud;
+  final CameraService? camera;
   final Tier1CorrectionService? correction;
   final Tier1SendPhotosStore sendPhotos;
   final WorkflowSink workflow;
@@ -2320,7 +2333,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
   }
 
   /// Asks when Ravlo has no standing yes; true when the photo may be sent.
-  Future<bool> _maySendPhoto() async {
+  Future<bool> _maySendPhoto({bool fromCorrection = false}) async {
     bool? sendPhotos;
     try {
       sendPhotos = await widget.sendPhotos.read();
@@ -2328,12 +2341,15 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
       sendPhotos = false;
     }
     if (sendPhotos == true) return true;
-    if (!mounted || _busy || _dirty || _deleted) return false;
+    if (!mounted || _deleted || (!fromCorrection && (_busy || _dirty))) {
+      return false;
+    }
     final askOnce = sendPhotos == null;
     final once =
         askOnce ? ' Ravlo asks this once. You can change it in Profile.' : '';
     final approved = await showDialog<bool>(
         context: context,
+        useRootNavigator: true,
         builder: (context) => widget.cloud is RecoveryCloud
             ? _RecoveryConsentDialog(once: once)
             : AlertDialog(
@@ -2766,10 +2782,21 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
   }
 
   Future<void> _describeCorrection() async {
-    if (_busy || _dirty || !_meal.canCorrectPortions || widget.correction == null || _meal.revision == 0) return;
+    if (_busy ||
+        _dirty ||
+        widget.correction == null ||
+        _meal.revision == 0 ||
+        _meal.served == null) {
+      return;
+    }
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) =>
-        Tier1CorrectionScreen(meal: _meal, store: widget.store,
-            service: widget.correction!, now: widget.clock.now)));
+        Tier1CorrectionScreen(
+            meal: _meal,
+            store: widget.store,
+            service: widget.correction!,
+            now: widget.clock.now,
+            camera: widget.camera,
+            maySendPhotos: () => _maySendPhoto(fromCorrection: true))));
     if (!mounted) return;
     await _reloadAfterLabel();
   }
@@ -3533,6 +3560,43 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
         ),
       );
 
+  bool get _canAddPhotoOrFix =>
+      _hasSaved &&
+      _meal.served != null &&
+      widget.correction != null &&
+      !_estimating &&
+      _meal.attempt == null &&
+      !_meal.analysisPending &&
+      MealAnalysisOperations.active(widget.store, _meal.id) == null;
+
+  Widget _extraPhotosRow(BuildContext context) {
+    final files = <File>[];
+    for (final name in _meal.extraPhotos) {
+      final file = widget.store.extraPhotoFile(name);
+      if (file != null) files.add(file);
+    }
+    if (files.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final file in files)
+          Semantics(
+            button: true,
+            label: 'View added photo',
+            child: Tooltip(
+              message: 'View added photo',
+              child: InkWell(
+                key: ValueKey('extra-photo-${file.uri.pathSegments.last}'),
+                borderRadius: BorderRadius.circular(10),
+                onTap: () => showMealPhoto(context, file.path),
+                child: MealThumb(photoPath: file.path),
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
+
   Widget _summary(BuildContext context, Tier1Nutrients served, String status) {
     final theme = Theme.of(context), scheme = theme.colorScheme;
     final fraction = _meal.consumedFraction ?? 1;
@@ -3882,6 +3946,17 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                                           child:
                                               _summary(context, served, status),
                             ),
+                            if (_canAddPhotoOrFix)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 12),
+                                child: OutlinedButton.icon(
+                                  onPressed:
+                                      _busy || _dirty ? null : _describeCorrection,
+                                  icon: const Icon(Icons.add_a_photo_outlined),
+                                  label: const Text('Add photo or fix'),
+                                ),
+                              ),
+                            _extraPhotosRow(context),
                             if (_meal.metadata['barcodeLabel'] != null)
                               TextButton(
                                   onPressed: _busy || _dirty ? null : _editBarcodeServing,
@@ -4177,6 +4252,8 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                                   final foodName = canCorrect
                                       ? _meal.componentName(index)
                                       : c['name'] as String;
+                                  final preparation =
+                                      record?.preparation ?? c['preparation'];
                                   final kcal = canCorrect
                                       ? _meal.componentKcal(index)
                                       : null;
@@ -4256,20 +4333,24 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                                                           ),
                                                         ),
                                                       ),
-                                                    TextSpan(
-                                                      text:
-                                                          ' · ${record?.preparation ?? c['preparation']}',
-                                                      style: Theme.of(
-                                                        context,
-                                                      ).textTheme.titleSmall,
-                                                    ),
+                                                    if (preparation is String &&
+                                                        preparation.isNotEmpty)
+                                                      TextSpan(
+                                                        text: ' · $preparation',
+                                                        style: Theme.of(
+                                                          context,
+                                                        ).textTheme.titleSmall,
+                                                      ),
                                                     TextSpan(
                                                       text:
                                                           '\n${record != null
                                                               ? 'Your choice from the food database'
-                                                              : source['kind'] == 'database_match'
-                                                              ? 'From the food database'
-                                                              : 'Estimated from the photo'}',
+                                                              : switch (source['kind']) {
+                                                                  'database_match' => 'From the food database',
+                                                                  'correction' => 'From your correction',
+                                                                  'saved_entry' => 'From your entry',
+                                                                  _ => 'Estimated from the photo',
+                                                                }}',
                                                       style: Theme.of(context)
                                                           .textTheme
                                                           .bodySmall

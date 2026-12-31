@@ -40,6 +40,10 @@ class FakeCorrection implements Tier1CorrectionService {
       ]
     };
   }
+
+  @override
+  Future<Map<String, dynamic>> proposeWithPhotos(Map<String, dynamic> input) =>
+      propose(input);
 }
 
 void main() {

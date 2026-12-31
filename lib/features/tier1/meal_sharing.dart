@@ -4,7 +4,6 @@ import 'dart:typed_data';
 
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'local_meal.dart';
@@ -282,24 +281,8 @@ class MealSharing {
   }
 
   /// Null when the photo is missing or unreadable; other meals continue.
-  static Future<Uint8List?> _sharePhoto(String path) async {
-    Uint8List bytes;
-    try {
-      bytes = await compressedPhoto(path);
-      if (bytes.length > _photoLimit) {
-        bytes = await FlutterImageCompress.compressWithFile(path,
-                minWidth: 1200,
-                minHeight: 1200,
-                quality: 60,
-                format: CompressFormat.jpeg,
-                keepExif: false) ??
-            Uint8List(0);
-      }
-    } catch (_) {
-      return null;
-    }
-    return bytes.isEmpty || bytes.length > _photoLimit ? null : bytes;
-  }
+  static Future<Uint8List?> _sharePhoto(String path) async =>
+      compressedPhotoWithin(path, _photoLimit);
 
   static Map<String, int> _readRevisions(SharedPreferences preferences) {
     final raw = preferences.getString(_sharedRevisionsKey);

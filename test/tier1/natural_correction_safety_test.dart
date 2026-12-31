@@ -23,6 +23,10 @@ class Service implements Tier1CorrectionService {
   @override
   Future<Map<String, dynamic>> propose(Map<String, dynamic> input) async =>
       {'changes': changes};
+
+  @override
+  Future<Map<String, dynamic>> proposeWithPhotos(Map<String, dynamic> input) =>
+      propose(input);
 }
 
 Future<void> open(WidgetTester tester, Store store, Service service) async {

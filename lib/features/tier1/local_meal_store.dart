@@ -76,6 +76,80 @@ class Tier1MealStore {
         await _write(all);
         return true;
       });
+  static final _extraPhotoPattern =
+      RegExp(r'^[a-zA-Z0-9_-]{1,80}-([1-9][0-9]{0,8})\.jpg$');
+
+  /// Saves an additional photo as photos/<mealId>-<n>.jpg, n from 2.
+  Future<String> retainExtraPhoto(String mealId, Uint8List bytes) async {
+    if (!RegExp(r'^[a-zA-Z0-9_-]{1,80}$').hasMatch(mealId)) {
+      throw ArgumentError('Invalid photo ID');
+    }
+    final photos = Directory('${root.path}/photos');
+    await photos.create(recursive: true);
+    for (var n = 2; n < 1000000; n++) {
+      final name = '$mealId-$n.jpg';
+      final file = File('${photos.path}/$name');
+      try {
+        await file.create(exclusive: true);
+      } on FileSystemException {
+        continue;
+      }
+      try {
+        await file.writeAsBytes(bytes, flush: true);
+        return name;
+      } catch (_) {
+        try {
+          if (await file.exists()) await file.delete();
+        } catch (_) {}
+        rethrow;
+      }
+    }
+    throw StateError('No free extra photo slot');
+  }
+
+  /// Deletes only the named extra photos; invalid names are ignored.
+  Future<void> deleteExtraPhotos(Iterable<String> names) async {
+    for (final name in names) {
+      final file = extraPhotoFile(name);
+      if (file == null) continue;
+      try {
+        if (await file.exists()) await file.delete();
+      } catch (_) {
+        // A missing or locked file must not stop the other deletions.
+      }
+    }
+  }
+
+  /// The file for an extra photo name, or null when the name is not one.
+  File? extraPhotoFile(String name) {
+    final match = _extraPhotoPattern.firstMatch(name);
+    if (match == null || int.parse(match.group(1)!) < 2) return null;
+    return File('${root.path}/photos/$name');
+  }
+
+  static const extraPhotoGalleryMarkerName = 'extra-photo-gallery.marker';
+  File get extraPhotoGalleryMarker =>
+      File('${root.path}/$extraPhotoGalleryMarkerName');
+
+  /// Marks an open extra-photo gallery picker before Android may kill the app.
+  Future<void> beginExtraPhotoGalleryPick() async {
+    await root.create(recursive: true);
+    await extraPhotoGalleryMarker.writeAsString('extra-photo', flush: true);
+  }
+
+  Future<void> endExtraPhotoGalleryPick() async {
+    final marker = extraPhotoGalleryMarker;
+    if (await marker.exists()) await marker.delete();
+  }
+
+  /// True when a previous extra-photo pick was interrupted by an app kill.
+  Future<bool> consumeExtraPhotoGalleryMarker() async {
+    final marker = extraPhotoGalleryMarker;
+    if (!await marker.exists()) return false;
+    await marker.delete();
+    return true;
+  }
+
   Future<void> delete(String id) => _serialized(() async {
         _workflowId(id);
         final all = await _read();
@@ -85,6 +159,18 @@ class Tier1MealStore {
         final owned = File('${root.path}/photos/$id.jpg');
         if (found?.photoPath == owned.path && await owned.exists()) {
           await owned.delete();
+        }
+        final photosDir = Directory('${root.path}/photos');
+        if (await photosDir.exists()) {
+          final others = {for (final meal in all) meal.photoPath};
+          final pattern = RegExp('^${RegExp.escape(id)}-[0-9]+' r'\.jpg$');
+          await for (final entity in photosDir.list()) {
+            if (entity is File &&
+                !others.contains(entity.path) &&
+                pattern.hasMatch(entity.uri.pathSegments.last)) {
+              await entity.delete();
+            }
+          }
         }
         // A backup retaining a deleted photo/recipe is not a deletion control.
         final backup = File('${root.path}/meals.previous.json');

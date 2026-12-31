@@ -1,4 +1,5 @@
 import 'photo_attempt.dart';
+import 'meal_enrichment.dart';
 import 'off_lookup.dart';
 import 'manual_nutrient_catalog.dart';
 import 'portion_input.dart';
@@ -192,6 +193,29 @@ class Tier1Meal {
   PackagedDrink? get packagedDrink => metadata.containsKey('packagedDrink')
       ? PackagedDrink.fromJson(metadata['packagedDrink'])
       : null;
+
+  static bool isExtraPhotoName(Object? value) =>
+      value is String &&
+      value.isNotEmpty &&
+      value.length <= 255 &&
+      !value.contains('/') &&
+      !value.contains('\\') &&
+      value != '.' &&
+      value != '..';
+
+  /// Saved extra photo file names. Malformed entries are ignored.
+  List<String> get extraPhotos {
+    final raw = metadata['extraPhotos'];
+    if (raw is! List) return const [];
+    final names = <String>[];
+    for (final value in raw) {
+      if (!isExtraPhotoName(value)) continue;
+      final name = value as String;
+      if (!names.contains(name)) names.add(name);
+      if (names.length == extraPhotoCountLimit) break;
+    }
+    return List.unmodifiable(names);
+  }
 
   Tier1Meal withPackagedDrink(String name, PackagedDrink drink) {
     if (revision != 0 ||
@@ -589,6 +613,197 @@ class Tier1Meal {
           'toRecordId': recordId,
           'catalogVersion': manualFoodCatalogVersion
         }));
+  }
+
+  static const _correctionSource = {
+    'kind': 'correction',
+    'recordId': null,
+    'sourceUrl': null,
+    'version': null,
+    'description': null
+  };
+  static const _savedEntrySource = {
+    'kind': 'saved_entry',
+    'recordId': null,
+    'sourceUrl': null,
+    'version': null,
+    'description': null
+  };
+
+  static Map<String, dynamic> _correctionComponent(MealChange change) => {
+        'name': change.name,
+        'massG': change.grams,
+        'catalogId': null,
+        'preparation': null,
+        'assumptions': [change.reason],
+        'nutrients': change.nutrients!.toJson(),
+        'estimatedPer100': change.nutrients!.scaled(100 / change.grams).toJson(),
+        'piece': change.piece == null
+            ? null
+            : {
+                'one': change.piece!.one,
+                'many': change.piece!.many,
+                'count': change.piece!.count
+              },
+        'source': Map<String, dynamic>.from(_correctionSource),
+      };
+
+  /// Applies photo-correction changes to this same meal, never creating one.
+  Tier1Meal enrich(List<MealChange> changes,
+      {required DateTime at, List<String> photos = const []}) {
+    if (served == null) throw StateError('Meal has no totals');
+    if (changes.length > 20) {
+      throw const FormatException('Too many correction changes');
+    }
+    final seen = <int>{};
+    for (final change in changes) {
+      final index = change.index;
+      if (index != null && !seen.add(index)) {
+        throw const FormatException('Duplicate correction index');
+      }
+    }
+    final usable = canCorrectPortions;
+    final baseName = name.trim();
+    final List<Map<String, dynamic>> components;
+    final Map<int, double> overrides;
+    final Map<int, PortionInput> inputs;
+    final Map<int, String> foods;
+    final List<int> weighed;
+    var unknownBase = false;
+    if (usable) {
+      final (original, _) = _portionBasis();
+      components = original;
+      overrides = Map<int, double>.from(portionOverrides);
+      inputs = Map<int, PortionInput>.from(portionInputs);
+      foods = Map<int, String>.from(foodOverrides);
+      weighed = weighedComponents.toList();
+    } else {
+      components = [];
+      overrides = {};
+      inputs = {};
+      foods = {};
+      weighed = [];
+      if (baseName.isEmpty || baseName.length > 160) {
+        throw const FormatException('Invalid meal name');
+      }
+      final known = knownMealGrams(this);
+      unknownBase = known == null;
+      final grams = known ?? 100.0;
+      final onlyMissing = changes.every((change) => change.index == null);
+      components.add({
+        'name': baseName,
+        'massG': grams,
+        'catalogId': null,
+        'preparation': null,
+        'assumptions':
+            unknownBase && onlyMissing ? <String>['Amount unknown'] : <String>[],
+        'nutrients': served!.toJson(),
+        'estimatedPer100': served!.scaled(100 / grams).toJson(),
+        'piece': null,
+        'source': Map<String, dynamic>.from(_savedEntrySource),
+      });
+    }
+    final known = components.length;
+    for (final change in changes) {
+      final index = change.index;
+      if (index == null) {
+        if (change.nutrients == null || change.grams <= 0) {
+          throw const FormatException('A new food needs grams and nutrients');
+        }
+        if (components.length >= 20) {
+          throw const FormatException('Too many foods');
+        }
+        final newIndex = components.length;
+        components.add(_correctionComponent(change));
+        if (change.weighed) weighed.add(newIndex);
+        continue;
+      }
+      if (index < 0 || index >= known) {
+        throw const FormatException('Invalid correction index');
+      }
+      if (unknownBase &&
+          index == 0 &&
+          change.grams > 0 &&
+          change.nutrients == null) {
+        throw const FormatException('Unknown amount needs nutrients');
+      }
+      // A label read after weighing does not undo the scale reading.
+      final isWeighed = change.weighed ||
+          (weighed.contains(index) &&
+              change.grams ==
+                  (overrides[index] ??
+                      (components[index]['massG'] as num).toDouble()));
+      weighed.remove(index);
+      if (isWeighed) weighed.add(index);
+      if (change.nutrients == null || change.grams == 0) {
+        final original = (components[index]['massG'] as num).toDouble();
+        if (change.grams == original) {
+          overrides.remove(index);
+        } else {
+          overrides[index] = change.grams;
+        }
+        inputs.remove(index);
+      } else {
+        components[index] = _correctionComponent(change);
+        overrides.remove(index);
+        inputs.remove(index);
+        foods.remove(index);
+      }
+    }
+    final totals = _sumComponents(components, const {});
+    final nextAnalysis = Map<String, dynamic>.from(
+        analysis ?? const <String, dynamic>{});
+    if (!usable) {
+      nextAnalysis['schemaVersion'] = 1;
+      nextAnalysis['mealName'] = baseName;
+      nextAnalysis['ambiguities'] = <String>[];
+      nextAnalysis['askAddedFat'] = false;
+    }
+    nextAnalysis['components'] = components;
+    nextAnalysis['totals'] = totals.toJson();
+    final nextServed =
+        _sumComponents(components, overrides, baseline: totals, foods: foods);
+    final nextMetadata = Map<String, dynamic>.from(metadata);
+    if (!usable) {
+      nextMetadata.remove('barcodeLabel');
+      nextMetadata.remove('packagedDrink');
+    }
+    final weighedSorted = weighed.toSet().toList()..sort();
+    if (weighedSorted.isEmpty) {
+      nextMetadata.remove('weighedComponents');
+    } else {
+      nextMetadata['weighedComponents'] = weighedSorted;
+    }
+    final incoming = <String>[];
+    for (final value in photos) {
+      if (isExtraPhotoName(value) && !incoming.contains(value)) {
+        incoming.add(value);
+      }
+    }
+    final combined = <String>{...extraPhotos, ...incoming}.toList();
+    if (combined.length > extraPhotoCountLimit) {
+      combined.removeRange(extraPhotoCountLimit, combined.length);
+    }
+    if (combined.isEmpty) {
+      nextMetadata.remove('extraPhotos');
+    } else {
+      nextMetadata['extraPhotos'] = combined;
+    }
+    return _copy(
+      analysis: nextAnalysis,
+      served: nextServed,
+      metadata: nextMetadata,
+      portionOverrides: overrides,
+      portionInputs: inputs,
+      foodOverrides: foods,
+      source: 'food_correction',
+      resetConsumption: true,
+      analysisPending: false,
+      adjustmentHistory: _record('photo_added', at, {
+        'changes': [for (final change in changes) change.toJson()],
+        'photos': List<String>.of(photos),
+      }),
+    );
   }
 
   Tier1Meal edit(String name, Tier1Nutrients nutrients,
