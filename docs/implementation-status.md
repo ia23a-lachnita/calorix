@@ -1,3 +1,24 @@
+## Extra photos for a saved meal — 2026-12-31
+
+"Add photo or fix" on a saved meal takes up to three photos (nutrition label, food on a scale, leftovers, a missed food, a restaurant screenshot) and an optional sentence. It suggests changes to the same meal, shows before and after, and saves only on Apply. Undo restores the meal and removes the added photos.
+
+**Server.** `proposeTier1Correction` has a second request variant (`tier1-photo-correction-v1`); the text variant is unchanged. Live since 2026-12-31. The server calculates nutrients from the label values the model reads. Ten live cases with drawn and public pictures gave the expected result, among them label, two biscuits, screenshot, scale, blurred and unrelated photos.
+
+**App.** A meal without parts (typed in, barcode, drink) becomes one part first. A part without a change keeps its saved values and corrections. When the amount of a typed meal is unknown, the saved 100 g is a stand-in and is not shown. Photo names are in `metadata.extraPhotos`; deleting the meal deletes the files. If Android ends the app while the gallery is open, a marker stops the picture from becoming a new meal.
+
+**Checked on the Samsung** with the signed build of `5d366a7` (full CI green):
+
+- A yoghurt label on a biscuit meal changed nothing and said why. With "I also ate this yogurt" it suggested 150 g, 146 kcal, in about 5 seconds.
+- A restaurant screenshot added a burger with 530 kcal in about 7 seconds. The day kept one meal, 300 to 830 kcal, with the photo attached.
+- Apply and Undo worked, the camera page took a photo, and deleting removed the test meal.
+- Four small display fixes followed. The [signed build](https://github.com/ia23a-lachnita/calorix/actions/runs/53009773267) of `d60d273` (`e0166778…`, full CI green) was installed and the new labels, the camera page and deleting were checked again.
+
+**Not checked on the phone.** The phone lay on its lens, so the preview and the photo were black. A real label, a real scale and the app being ended during the gallery were checked in tests only.
+
+### Editing attempts
+
+2026-12-31 · subq-savant-1.5 through the Codex tool · The server part was delivered with a report. The app part reached the 40-minute limit without a report but was complete enough to finish by hand. The host fixed the request limits, zero and unknown amounts, repeated photo names, refused consent, and the delay the gallery marker added to each start.
+
 ## Hold from any app, release for the photo — 2026-12-31
 
 **Verified on the Samsung (Android 13)** with the [signed build](https://github.com/ia23a-lachnita/calorix/actions/runs/52855161776) of `52c5ec5` (`55641c62…`), full CI suite green.
