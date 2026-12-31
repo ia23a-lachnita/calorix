@@ -1,9 +1,11 @@
+import 'dart:io';
 import 'package:calorix/features/tier1/food_picture_grid.dart';
 import 'dart:convert';
 
 import 'package:calorix/features/tier1/food_amount.dart';
 import 'package:calorix/features/tier1/food_photos.dart';
 import 'package:calorix/features/tier1/manual_nutrient_catalog.dart';
+import 'package:calorix/features/tier1/swiss_food_photos.dart';
 import 'package:calorix/features/tier1/swiss_foods.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -196,6 +198,21 @@ void main() {
     expect(foods.byId['mix:kebab']!.shownGermanName, 'Kebab');
     expect(foods.toppings.take(5).map((topping) => topping.name),
         ['Butter', 'Ham', 'Emmental', 'Salami', 'Jam']);
+  });
+
+  test('every Swiss photo belongs to a food and names creator and licence', () {
+    for (final MapEntry(key: id, value: photo) in swissFoodPhotos.entries) {
+      expect(foods.byId[id]?.photo, same(photo), reason: id);
+      expect(photo.name, foods.byId[id]!.name, reason: id);
+      expect(File(photo.asset).existsSync(), isTrue, reason: photo.asset);
+      expect(photo.title.trim(), isNotEmpty, reason: id);
+      expect(photo.creator.trim(), isNotEmpty, reason: id);
+      expect(photo.license, matches(RegExp(r'^(CC0|CC BY \d|Public domain|PD)')),
+          reason: id);
+      expect(photo.licenseUrl, startsWith('https://'), reason: id);
+      expect(photo.page, startsWith('https://commons.wikimedia.org/wiki/File:'),
+          reason: id);
+    }
   });
 
   test('apfel returns the built-in apple with its picture first', () {
