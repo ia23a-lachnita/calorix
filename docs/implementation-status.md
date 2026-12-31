@@ -13,7 +13,20 @@
 
 **Corrections.** "It was only two slices of bread" used to remove the other foods. The prompt now separates correcting an amount from "I only ate X"; nine live sentences in English and German gave the expected result. The app also sends what one piece weighs in the meal, so "two slices" uses that weight.
 
-@@CHECKED@@
+**Pictures.** 236 of the 253 Swiss foods and combinations have a photo from Wikimedia Commons (CC0, public domain or CC BY), chosen by eye and listed under "Food photo credits". The other 17 show an icon.
+
+**Checked on the Samsung** with the [signed build](https://github.com/ia23a-lachnita/calorix/actions/runs/53045349959) of `627b098` (`2cc21c61…`, full CI green):
+
+- "schinkensandwich" and "kebab" found the right foods. Slices, toppings and the title followed each change, and one meal was saved.
+- Today showed the food picture. "without sauce" took 17 g of sauce off a kebab, 689 to 570 kcal.
+- "it was only two slices of bread" kept butter and cheese (checked on an earlier build, with the deployed function).
+- The credits page opened and scrolled. Test meals were deleted.
+- A green frame around the app after a key press was Android's own focus outline and is switched off.
+
+**Not checked on the phone.** Large text, and a photo added to a searched meal.
+
+**Deployment note.** `proposeTier1Correction` was deployed while the local full server run had 912 failures, because the command did not stop on them. All were in `test/nutrition-eval`, whose fixtures make commits that this machine's commit guard rejects. The 554 application tests pass.
+
 ### Editing attempts
 
 2026-12-31 · subq-savant-1.5 through the Codex tool · Food search: reached the 40-minute limit without a report, code complete. The host fixed piece counts for "2 slices", the picker opening before the data was loaded, the stepper limit and leftover food overrides, and added the combinations.
