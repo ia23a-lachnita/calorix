@@ -522,27 +522,34 @@ class FoodPhotoCreditsScreen extends StatelessWidget {
             ),
           ),
         );
+    final photos = [
+      for (final record in manualFoods)
+        if (foodPhotoFor(record) case final photo?)
+          (foodShortName(record), photo),
+      for (final photo in swissFoodPhotos.values) (photo.name, photo),
+    ];
     return Scaffold(
       appBar: AppBar(title: const Text('Food photo credits')),
       body: SafeArea(
-        child: SingleChildScrollView(
+        // Built while scrolling: there are a few hundred photos.
+        child: ListView.builder(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(swissFoodCredits),
-              const SizedBox(height: 8),
-              const Text(
-                'Food photos are from Wikimedia Commons. Each photo has been cropped.',
-              ),
-              const SizedBox(height: 12),
-              for (final record in manualFoods)
-                if (foodPhotoFor(record) case final photo?)
-                  photoCard(foodShortName(record), photo),
-              for (final entry in swissFoodPhotos.entries)
-                photoCard(entry.value.name, entry.value),
-            ],
-          ),
+          itemCount: photos.length + 1,
+          itemBuilder: (context, index) => index > 0
+              ? photoCard(photos[index - 1].$1, photos[index - 1].$2)
+              : const Padding(
+                  padding: EdgeInsets.only(bottom: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(swissFoodCredits),
+                      SizedBox(height: 8),
+                      Text(
+                        'Food photos are from Wikimedia Commons. Each photo has been cropped.',
+                      ),
+                    ],
+                  ),
+                ),
         ),
       ),
     );

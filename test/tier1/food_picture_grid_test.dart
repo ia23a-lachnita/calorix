@@ -5,6 +5,7 @@ import 'package:calorix/features/tier1/food_picture_grid.dart';
 import 'package:calorix/features/tier1/food_selection_dialog.dart';
 import 'package:calorix/features/tier1/manual_nutrient_catalog.dart';
 import 'package:calorix/features/tier1/pilot_support_screens.dart';
+import 'package:calorix/features/tier1/swiss_food_photos.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -206,7 +207,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('profile food photo credits page lists every catalog food',
+  testWidgets('profile food photo credits page lists every photo',
       (tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -220,13 +221,19 @@ void main() {
     final credits = find.text('Food photo credits');
     await tester.ensureVisible(credits);
     await tester.pumpAndSettle();
+    // Tall enough to build every card of the scrolling list.
+    tester.view.physicalSize = const Size(800, 100000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpAndSettle();
     await tester.tap(credits);
     await tester.pumpAndSettle();
 
     expect(find.text('Food photo credits'), findsOneWidget);
-    expect(find.textContaining(', cropped'), findsNWidgets(manualFoods.length));
+    expect(find.textContaining(', cropped'), 
+        findsNWidgets(manualFoods.length + swissFoodPhotos.length));
     for (final record in manualFoods) {
-      expect(find.text(foodShortName(record)), findsOneWidget,
+      expect(find.text(foodShortName(record)), findsWidgets,
           reason: record.id);
       expect(find.text(foodPhotoFor(record)!.title), findsOneWidget,
           reason: record.id);
@@ -238,6 +245,7 @@ void main() {
     expect(pages, [
       for (final record in manualFoods)
         startsWith(foodPhotoFor(record)!.page),
+      for (final photo in swissFoodPhotos.values) startsWith(photo.page),
     ]);
   });
 }
