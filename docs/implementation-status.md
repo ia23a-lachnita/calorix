@@ -1,3 +1,23 @@
+## Food search with everyday portions — 2026-12-31
+
+"Add food" finds common loose foods, breads with toppings, sandwiches, take-away and Swiss dishes in English and German, shows them as pictures, and asks for the amount in slices, pieces, layers or cups. The saved meal can be refined later with "Add photo or fix".
+
+**Data.** The [Swiss Food Composition Database](https://naehrwertdaten.ch) 7.1 (1,216 foods, free with source acknowledgement) ships as `assets/catalog/swiss_foods_v7_1.json`. `tool/build_swiss_catalog.py` builds it from the two published workbooks and two hand-made tables in `tool/swiss_foods/`:
+
+- `portions.txt`: 255 foods with short names, usual portions, and which are breads or toppings.
+- `combinations.txt`: 31 ready-made breads and sandwiches made from single foods. Their amounts are our own rough household values.
+
+**Why combinations.** The database's own sandwiches and kebab are over 70 % water, far more salad than usual: 258 kcal for a ham baguette, 484 kcal for a kebab. Built from parts they give 432 and 689 kcal. The replaced entries are hidden.
+
+**App.** A combination opens with its usual toppings, which can be changed, removed or added (up to 8). The meal is saved once, with one component per part and a piece count, so portions and corrections work as for photo meals.
+
+**Corrections.** "It was only two slices of bread" used to remove the other foods. The prompt now separates correcting an amount from "I only ate X"; nine live sentences in English and German gave the expected result. The app also sends what one piece weighs in the meal, so "two slices" uses that weight.
+
+@@CHECKED@@
+### Editing attempts
+
+2026-12-31 · subq-savant-1.5 through the Codex tool · Food search: reached the 40-minute limit without a report, code complete. The host fixed piece counts for "2 slices", the picker opening before the data was loaded, the stepper limit and leftover food overrides, and added the combinations.
+
 ## Extra photos for a saved meal — 2026-12-31
 
 "Add photo or fix" on a saved meal takes up to three photos (nutrition label, food on a scale, leftovers, a missed food, a restaurant screenshot) and an optional sentence. It suggests changes to the same meal, shows before and after, and saves only on Apply. Undo restores the meal and removes the added photos.
