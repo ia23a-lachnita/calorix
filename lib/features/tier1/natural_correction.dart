@@ -597,7 +597,7 @@ class _Tier1CorrectionScreenState extends State<Tier1CorrectionScreen> {
                           ? null
                           : () => _pick(_choosePhoto),
                       icon: const Icon(Icons.photo_library_outlined),
-                      label: const Text('Choose photo'))),
+                      label: const Text('Gallery'))),
             ]),
             const SizedBox(height: 10),
             const Wrap(spacing: 12, runSpacing: 4, children: [
@@ -693,6 +693,11 @@ class _SelectedThumb extends StatelessWidget {
                 visualDensity: VisualDensity.compact,
                 iconSize: 18,
                 onPressed: onRemove,
-                icon: const Icon(Icons.cancel))),
+                // Readable on light and dark photos.
+                icon: Container(
+                    padding: const EdgeInsets.all(2),
+                    decoration: const BoxDecoration(
+                        color: Colors.black54, shape: BoxShape.circle),
+                    child: const Icon(Icons.close, color: Colors.white)))),
       ]));
 }

@@ -4245,6 +4245,11 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                                   final original = c['massG'] is num
                                       ? (c['massG'] as num).toDouble()
                                       : null;
+                                  // The saved mass is only a stand-in then.
+                                  final amountUnknown = current == original &&
+                                      c['assumptions'] is List &&
+                                      (c['assumptions'] as List)
+                                          .contains(amountUnknownAssumption);
                                   final foodId = _meal.foodOverrides[index],
                                       record = foodId == null
                                           ? null
@@ -4301,7 +4306,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                                                   children: [
                                                     TextSpan(
                                                       text:
-                                                          '$foodName${pieceText == null ? '' : ' · $pieceText'} · ${current == null ? c['massG'] : _displayNutrient(current)} g',
+                                                          '$foodName${pieceText == null ? '' : ' · $pieceText'}${amountUnknown ? '' : ' · ${current == null ? c['massG'] : _displayNutrient(current)} g'}',
                                                       style: Theme.of(
                                                         context,
                                                       ).textTheme.titleSmall,

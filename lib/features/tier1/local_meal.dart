@@ -34,6 +34,9 @@ class Tier1Nutrients {
       fatG: fatG == null ? null : fatG! * factor);
 }
 
+/// Marks a food whose saved mass is only a stand-in.
+const amountUnknownAssumption = 'Amount unknown';
+
 class Tier1Meal {
   Tier1Meal(
       {required this.id,
@@ -696,7 +699,7 @@ class Tier1Meal {
         'catalogId': null,
         'preparation': null,
         'assumptions':
-            unknownBase && onlyMissing ? <String>['Amount unknown'] : <String>[],
+            unknownBase && onlyMissing ? <String>[amountUnknownAssumption] : <String>[],
         'nutrients': served!.toJson(),
         'estimatedPer100': served!.scaled(100 / grams).toJson(),
         'piece': null,

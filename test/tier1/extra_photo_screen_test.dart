@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:calorix/features/tier1/extra_photo_camera.dart';
 import 'package:calorix/features/tier1/local_meal.dart';
 import 'package:calorix/features/tier1/local_meal_store.dart';
+import 'package:calorix/features/tier1/meal_enrichment.dart';
 import 'package:calorix/features/tier1/natural_correction.dart';
 import 'package:calorix/features/tier1/tier1_app.dart';
 import 'package:calorix/shared/services/camera_service.dart';
@@ -589,9 +590,47 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Fix this meal'), findsOneWidget);
     expect(find.text('Take photo'), findsOneWidget);
-    expect(find.text('Choose photo'), findsOneWidget);
+    expect(find.text('Gallery'), findsOneWidget);
     for (final hint in ['Label', 'Scale', 'Leftovers', 'Missed food', 'Screenshot']) {
       expect(find.text(hint), findsOneWidget);
     }
+  });
+
+  testWidgets('a food of unknown amount shows no invented grams',
+      (tester) async {
+    final meal = Tier1Meal(
+        id: 'manual-2',
+        capturedAt: portionDate,
+        name: 'Lunch',
+        served: Tier1Nutrients(kcal: 300, proteinG: 20, carbsG: 30, fatG: 10),
+        revision: 1,
+        source: 'manual');
+    final store = _MemoryStore(meal.enrich([
+      MealChange(
+          index: null,
+          name: 'Olive oil',
+          grams: 10,
+          nutrients:
+              Tier1Nutrients(kcal: 88, proteinG: 0, carbsG: 0, fatG: 10),
+          piece: null,
+          weighed: false,
+          reason: 'From the label')
+    ], at: portionDate));
+    tester.view.physicalSize = const Size(600, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(Tier1App(
+        store: store,
+        camera: FakeCameraService(),
+        correction: _CorrectionService({'changes': <dynamic>[], 'note': ''})));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    await openSavedMeal(tester, 'Lunch');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Olive oil · 10 g', findRichText: true),
+        findsOneWidget);
+    expect(find.text('Amount unknown'), findsOneWidget);
+    expect(find.textContaining('100 g', findRichText: true), findsNothing);
   });
 }

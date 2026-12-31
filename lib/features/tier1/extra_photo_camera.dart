@@ -191,9 +191,13 @@ class _ExtraPhotoCameraPageState extends State<ExtraPhotoCameraPage>
                       ),
                     ),
                   ),
-                CaptureButton(
-                  isCapturing: _capturing,
-                  onTap: _capture,
+                Semantics(
+                  label: _capturing ? 'Saving photo' : 'Take photo',
+                  button: true,
+                  child: CaptureButton(
+                    isCapturing: _capturing,
+                    onTap: _capture,
+                  ),
                 ),
               ]),
             ),
