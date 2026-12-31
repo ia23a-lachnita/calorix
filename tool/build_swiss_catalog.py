@@ -20,6 +20,7 @@ SOURCE_URL = 'https://naehrwertdaten.ch'
 DEFAULT_EN = '/home/agent-runner/.local/share/ravlo-alerts-dec22/swissdb/v7.1-en.xlsx'
 DEFAULT_DE = '/home/agent-runner/.local/share/ravlo-alerts-dec22/swissdb/v7.1-de.xlsx'
 DEFAULT_PORTIONS = 'tool/swiss_foods/portions.txt'
+DEFAULT_COMBINATIONS = 'tool/swiss_foods/combinations.txt'
 DEFAULT_OUT = 'assets/catalog/swiss_foods_v7_1.json'
 DEFAULT_BUILTINS = 'lib/features/tier1/manual_nutrient_catalog_data.dart'
 
@@ -29,6 +30,7 @@ PKG_REL_NS = '{http://schemas.openxmlformats.org/package/2006/relationships}'
 
 # Section headings in portions.txt mapped to the picker's group headings.
 SECTION_GROUPS = {
+    'Bread with toppings': 'Bread with toppings',
     'Bread': 'Bread',
     'Toppings and spreads': 'Toppings',
     'Sandwiches and take-away': 'Sandwiches and take-away',
@@ -43,6 +45,7 @@ SECTION_GROUPS = {
 }
 
 GROUP_ORDER = [
+    'Bread with toppings',
     'Bread',
     'Sandwiches and take-away',
     'Dishes',
@@ -303,12 +306,63 @@ def parse_portions(path, known_swiss_ids=None, known_builtin_ids=None):
     return rows
 
 
+
+def parse_combinations(path, known_ids):
+    """Parses foods put together from single foods."""
+    rows = []
+    section = None
+    seen = set()
+    with open(path, encoding='utf-8') as handle:
+        for line_number, raw in enumerate(handle, 1):
+            line = raw.strip()
+            if not line:
+                continue
+            if line.startswith('#'):
+                match = re.match(r'^#\s*---\s*(.+?)\s*$', line)
+                if match:
+                    section = match.group(1)
+                continue
+            cells = [cell.strip() for cell in line.split('|')]
+            if len(cells) not in (5, 6) or not all(cells[:5]):
+                raise ValueError('Malformed combination row %d' % line_number)
+
+            def full_id(value):
+                value = value.strip()
+                value = value if ':' in value else 'ch:' + value
+                if value not in known_ids:
+                    raise ValueError('Unknown id in combination row %d: %s' % (line_number, value))
+                return value
+
+            if cells[0] in seen:
+                raise ValueError('Combination listed twice: ' + cells[0])
+            seen.add(cells[0])
+            parts = []
+            for token in cells[4].split(','):
+                part_id, grams_text = token.split('=')
+                grams = parse_number(grams_text)
+                if not grams or grams <= 0:
+                    raise ValueError('Malformed grams in combination row %d' % line_number)
+                parts.append([full_id(part_id), _compact(grams)])
+            if len(parts) < 2:
+                raise ValueError('A combination needs two parts, row %d' % line_number)
+            rows.append({
+                'id': 'mix:' + cells[0],
+                'en': cells[1],
+                'de': cells[2],
+                'label': cells[3],
+                'parts': parts,
+                'hides': [full_id(item) for item in cells[5].split(',')] if len(cells) > 5 else [],
+                'group': SECTION_GROUPS[section],
+            })
+    return rows
+
+
 def builtin_ids(path):
     text = Path(path).read_text(encoding='utf-8')
     return set(re.findall(r'"id":\s*"(usda:\d+)"', text))
 
 
-def build(en_path, de_path, portions_path, builtins_path=None):
+def build(en_path, de_path, portions_path, builtins_path=None, combinations_path=None):
     en_records, en_blank = read_records(en_path, 'en')
     de_records, de_blank = read_records(de_path, 'de')
     if set(en_records) != set(de_records):
@@ -348,6 +402,9 @@ def build(en_path, de_path, portions_path, builtins_path=None):
         known_builtin_ids=known_builtin,
     )
 
+    known = {record['id'] for record in records} | (known_builtin or set())
+    mixes = parse_combinations(combinations_path, known) if combinations_path else []
+
     payload = {
         'version': VERSION,
         'source': {
@@ -361,6 +418,7 @@ def build(en_path, de_path, portions_path, builtins_path=None):
         },
         'records': records,
         'portions': portions,
+        'mixes': mixes,
     }
     report = {
         'records': len(records),
@@ -368,6 +426,7 @@ def build(en_path, de_path, portions_path, builtins_path=None):
         'blank_rows_en': en_blank,
         'blank_rows_de': de_blank,
         'portions': len(portions),
+        'mixes': len(mixes),
     }
     return payload, report
 
@@ -377,11 +436,13 @@ def main(argv=None):
     parser.add_argument('--en', default=DEFAULT_EN)
     parser.add_argument('--de', default=DEFAULT_DE)
     parser.add_argument('--portions', default=DEFAULT_PORTIONS)
+    parser.add_argument('--combinations', default=DEFAULT_COMBINATIONS)
     parser.add_argument('--builtins', default=DEFAULT_BUILTINS)
     parser.add_argument('--out', default=DEFAULT_OUT)
     args = parser.parse_args(argv)
 
-    payload, report = build(args.en, args.de, args.portions, args.builtins)
+    payload, report = build(args.en, args.de, args.portions, args.builtins,
+                            args.combinations)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     text = json.dumps(payload, ensure_ascii=False, separators=(',', ':')) + '\n'
@@ -391,6 +452,7 @@ def main(argv=None):
     print('Skipped (no kcal): %(skipped_without_kcal)d' % report)
     print('Blank rows skipped: %(blank_rows_en)d en, %(blank_rows_de)d de' % report)
     print('Portion rows: %(portions)d' % report)
+    print('Combinations: %(mixes)d' % report)
     print('Groups: ' + ', '.join(GROUP_ORDER))
     return 0
 

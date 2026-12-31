@@ -424,7 +424,7 @@ IconData addFoodIconFor(AddFood food) {
   }
   if (RegExp(r'burger|hamburger').hasMatch(text)) return Icons.lunch_dining;
   return switch (food.group) {
-    'Bread' => Icons.bakery_dining,
+    'Bread' || 'Bread with toppings' => Icons.bakery_dining,
     'Sandwiches and take-away' => Icons.lunch_dining,
     'Dishes' => Icons.restaurant,
     'Breakfast and dairy' => Icons.breakfast_dining,

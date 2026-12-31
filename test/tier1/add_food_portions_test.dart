@@ -337,6 +337,51 @@ void main() {
     expect(Tier1Meal.fromJson(saved.toJson()).canCorrectPortions, isTrue);
   });
 
+  testWidgets('a ready-made sandwich opens with its parts and saves one meal',
+      (tester) async {
+    final store = _MemoryStore();
+    await openAddFood(tester, store);
+    await pickFood(tester, 'schinkensandwich ruch', 'Dark bread sandwich with ham');
+    // Two usual slices of bread, one layer of butter, two slices of ham.
+    expect(gramsText(tester), '90');
+    expect(chipSelected(tester, '1 slice'), isTrue);
+    expect(find.text('2 ×'), findsOneWidget);
+    expect(find.text('1 layer · 10 g'), findsOneWidget);
+    expect(find.text('2 slices · 40 g'), findsOneWidget);
+    expect(find.text('324 kcal'), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('food-amount-add')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('food-amount-add')));
+    await tester.pumpAndSettle();
+    final saved = store.records.single;
+    expect(saved.name, 'Dark bread sandwich with ham');
+    expect(saved.analysis!['components'], hasLength(3));
+    expect(saved.componentPiece(0)?.count, 2);
+    expect(saved.metadata['manualFood'], {
+      'id': 'mix:dark-ham',
+      'grams': 140.0,
+      'catalog': 'swiss-fcdb-7.1-v1',
+    });
+  });
+
+  testWidgets('a changed sandwich is named after what is on it',
+      (tester) async {
+    final store = _MemoryStore();
+    await openAddFood(tester, store);
+    await pickFood(tester, 'baguette ham', 'Baguette with ham');
+    await tester.ensureVisible(find.byKey(const ValueKey('topping-remove-0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('topping-remove-0')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('food-amount-add')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('food-amount-add')));
+    await tester.pumpAndSettle();
+    expect(store.records.single.name, 'Baguette with Ham');
+    expect((store.records.single.metadata['manualFood'] as Map)['id'], 'ch:845');
+  });
+
   testWidgets('a topping can be changed in the portion sheet and removed',
       (tester) async {
     final store = _MemoryStore();

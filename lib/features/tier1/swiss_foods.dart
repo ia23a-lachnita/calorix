@@ -17,6 +17,7 @@ const swissFoodCredits =
 
 /// Picker groups, in the order they appear for an empty search.
 const addFoodGroupOrder = <String>[
+  'Bread with toppings',
   'Bread',
   'Sandwiches and take-away',
   'Dishes',
@@ -87,6 +88,24 @@ class SwissPortionRow {
   final List<String> hides;
 }
 
+/// A common food put together from single foods, such as bread with butter and
+/// jam. The first part is the bread.
+class SwissFoodMix {
+  const SwissFoodMix({
+    required this.id,
+    required this.en,
+    required this.de,
+    required this.label,
+    required this.parts,
+    required this.hides,
+    required this.group,
+  });
+
+  final String id, en, de, label, group;
+  final List<(String, double)> parts;
+  final List<String> hides;
+}
+
 class SwissFoodCatalog {
   const SwissFoodCatalog({
     required this.version,
@@ -97,6 +116,7 @@ class SwissFoodCatalog {
     required this.sha256De,
     required this.records,
     required this.portionRows,
+    required this.mixes,
     required this.recordsById,
   });
 
@@ -105,6 +125,7 @@ class SwissFoodCatalog {
   final String sha256En, sha256De;
   final List<SwissFoodRecord> records;
   final List<SwissPortionRow> portionRows;
+  final List<SwissFoodMix> mixes;
   final Map<String, SwissFoodRecord> recordsById;
 
   SwissFoodRecord? record(String id) => recordsById[id];
@@ -128,6 +149,7 @@ class AddFood {
     this.isSwiss = false,
     this.inPortionTable = false,
     this.synonyms = const [],
+    this.mix = const [],
   });
 
   final String id;
@@ -145,6 +167,9 @@ class AddFood {
   final bool isSwiss;
   final bool inPortionTable;
   final List<String> synonyms;
+
+  /// The parts of a food put together from single foods, the bread first.
+  final List<AddFoodPart> mix;
 
   double? get kcalPer100 => per100['kcal'];
   double? get proteinPer100 => per100['proteinG'];
@@ -405,7 +430,7 @@ double? savedManualFoodGrams(Map<String, dynamic> metadata) {
 /// The manualFood metadata for a picked food: today's USDA shape for built-in
 /// foods and the Swiss catalog shape for Swiss foods.
 Map<String, dynamic> addFoodMetadata(AddFood food, double grams) {
-  if (food.isSwiss) {
+  if (food.isSwiss || food.mix.isNotEmpty) {
     return {
       'id': food.id,
       'grams': grams,
@@ -612,6 +637,53 @@ SwissFoodCatalog parseSwissFoodCatalog(String jsonText) {
     ));
   }
 
+  final rawMixes = root['mixes'];
+  if (rawMixes is! List) {
+    throw const FormatException('Invalid food combinations');
+  }
+  final mixes = <SwissFoodMix>[];
+  final seenMixIds = <String>{};
+  for (final raw in rawMixes) {
+    final map = _map(raw, 'food combination');
+    final id = _text(map['id'], 'combination id');
+    final rawParts = map['parts'], rawHides = map['hides'];
+    final group = map['group'];
+    if (!id.startsWith('mix:') ||
+        !seenMixIds.add(id) ||
+        rawParts is! List ||
+        rawParts.length < 2 ||
+        rawHides is! List ||
+        group is! String ||
+        !addFoodGroupOrder.contains(group)) {
+      throw const FormatException('Invalid food combination');
+    }
+    final parts = <(String, double)>[];
+    for (final part in rawParts) {
+      if (part is! List || part.length != 2) {
+        throw const FormatException('Invalid combination part');
+      }
+      final partId = part[0], grams = _nonNegative(part[1], 'part grams');
+      if (partId is! String ||
+          grams <= 0 ||
+          !recordsById.containsKey(partId) && manualFood(partId) == null) {
+        throw const FormatException('Invalid combination part');
+      }
+      parts.add((partId, grams));
+    }
+    if (rawHides.any((hidden) => !recordsById.containsKey(hidden))) {
+      throw const FormatException('Unknown hidden id');
+    }
+    mixes.add(SwissFoodMix(
+      id: id,
+      en: _text(map['en'], 'English name'),
+      de: _text(map['de'], 'German name'),
+      label: _text(map['label'], 'portion label'),
+      parts: List.unmodifiable(parts),
+      hides: List.unmodifiable(rawHides.cast<String>()),
+      group: group,
+    ));
+  }
+
   return SwissFoodCatalog(
     version: swissFoodCatalogVersion,
     sourceName: swissFoodCatalogName,
@@ -621,6 +693,7 @@ SwissFoodCatalog parseSwissFoodCatalog(String jsonText) {
     sha256De: shaDe,
     records: List.unmodifiable(records),
     portionRows: List.unmodifiable(portionRows),
+    mixes: List.unmodifiable(mixes),
     recordsById: Map.unmodifiable(recordsById),
   );
 }
@@ -709,6 +782,33 @@ AddFood _builtInAddFood(ManualFoodRecord record, SwissPortionRow? row) {
   );
 }
 
+AddFood _mixAddFood(SwissFoodMix mix, Map<String, AddFood> byId) {
+  final parts = [
+    for (final (id, grams) in mix.parts)
+      AddFoodPart(food: byId[id]!, grams: grams),
+  ];
+  final total = parts.fold<double>(0, (sum, part) => sum + part.grams);
+  final per100 = sumAddFoodParts(parts).scaled(100 / total);
+  return AddFood(
+    id: mix.id,
+    name: mix.en,
+    germanName: mix.de,
+    description: mix.en,
+    per100: {
+      'kcal': per100.kcal,
+      'proteinG': per100.proteinG,
+      'carbsG': per100.carbsG,
+      'fatG': per100.fatG,
+    },
+    portions: [FoodPortion(mix.label, total)],
+    firstPortion: 0,
+    photo: swissFoodPhotos[mix.id],
+    group: mix.group,
+    inPortionTable: true,
+    mix: List.unmodifiable(parts),
+  );
+}
+
 AddFoodCatalog buildAddFoodCatalog({SwissFoodCatalog? catalog}) {
   final source = catalog ?? swissFoodCatalog;
   final hidden = <String>{};
@@ -723,6 +823,10 @@ AddFoodCatalog buildAddFoodCatalog({SwissFoodCatalog? catalog}) {
         swissRows[row.id] = row;
       }
     }
+  }
+
+  for (final mix in source?.mixes ?? const <SwissFoodMix>[]) {
+    hidden.addAll(mix.hides);
   }
 
   final builtIns = <AddFood>[
@@ -761,9 +865,20 @@ AddFoodCatalog buildAddFoodCatalog({SwissFoodCatalog? catalog}) {
     }
   }
 
+  final single = {
+    for (final food in [...builtIns, ...portionFoods, ...swissRest])
+      food.id: food
+  };
+  final mixes = <AddFood>[
+    for (final mix in source?.mixes ?? const <SwissFoodMix>[])
+      if (mix.parts.every((part) => single.containsKey(part.$1)))
+        _mixAddFood(mix, single),
+  ];
+
   final all = <AddFood>[
     ...builtIns,
     ...portionFoods.where((food) => food.isSwiss),
+    ...mixes,
     ...swissRest,
   ];
   final byId = <String, AddFood>{};
@@ -777,6 +892,7 @@ AddFoodCatalog buildAddFoodCatalog({SwissFoodCatalog? catalog}) {
   } else {
     for (final group in addFoodGroupOrder) {
       final foods = <AddFood>[
+        ...mixes.where((food) => food.group == group),
         ...portionFoods.where((food) => food.group == group),
         if (group == 'Basics')
           ...builtIns.where((food) => !food.inPortionTable),

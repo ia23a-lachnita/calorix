@@ -112,6 +112,11 @@ class BuildSwissCatalogTest(unittest.TestCase):
             '# --- Toppings and spreads\n'
             'usda:1|Butter|Butter|thin layer=5,*1 layer=10|topping|829\n',
             encoding='utf-8')
+        self.combinations = self.root / 'combinations.txt'
+        self.combinations.write_text(
+            '# --- Bread with toppings\n'
+            'butter|Bread with butter|Butterbrot|1 slice|829=45,usda:1=10|1000\n',
+            encoding='utf-8')
         self.builtins = self.root / 'builtins.dart'
         self.builtins.write_text(
             'const manualFoodCatalogRawJson = r"""{"version":"x","records":[{"id": "usda:1"}]}""";',
@@ -181,11 +186,35 @@ class BuildSwissCatalogTest(unittest.TestCase):
             builder.build(
                 str(self.en), str(self.de), str(self.portions), str(self.builtins))
 
+    def test_combinations_keep_parts_and_hidden_ids(self):
+        def mixes():
+            payload, _ = builder.build(
+                str(self.en), str(self.de), str(self.portions), str(self.builtins),
+                str(self.combinations))
+            return payload['mixes']
+
+        self.assertEqual(mixes(), [{
+            'id': 'mix:butter',
+            'en': 'Bread with butter',
+            'de': 'Butterbrot',
+            'label': '1 slice',
+            'parts': [['ch:829', 45], ['usda:1', 10]],
+            'hides': ['ch:1000'],
+            'group': 'Bread with toppings',
+        }])
+        for row in ['a|B|C|1 slice|829=45', 'a|B|C|1 slice|829=45,9=1',
+                    'a|B|C|1 slice|829=45,usda:1=0', 'a|B|C|829=45,usda:1=5']:
+            self.combinations.write_text(
+                '# --- Bread with toppings\n' + row + '\n', encoding='utf-8')
+            with self.assertRaises(ValueError, msg=row):
+                mixes()
+
     def test_cli_writes_json(self):
         out = self.root / 'out.json'
         code = builder.main([
             '--en', str(self.en), '--de', str(self.de),
             '--portions', str(self.portions), '--builtins', str(self.builtins),
+            '--combinations', str(self.combinations),
             '--out', str(out),
         ])
         self.assertEqual(code, 0)

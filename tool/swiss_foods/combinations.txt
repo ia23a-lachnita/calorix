@@ -1,0 +1,36 @@
+# Common breads and sandwiches put together from single foods. Amounts are our own rough household values.
+# id | English | German | portion label | parts id=grams, the first is the bread | database ids left out because this replaces them
+# (the database's own sandwiches and kebab are over 70 % water, far more salad than a usual one)
+# --- Bread with toppings
+butter-jam|Bread with butter and jam|Konfitürenbrot, Butterbrot mit Konfitüre, Gomfibrot|1 slice|829=45,usda:173410=10,696=20
+butter-honey|Bread with butter and honey|Honigbrot|1 slice|829=45,usda:173410=10,472=20
+butter|Bread with butter|Butterbrot, Ankebrot|1 slice|829=45,usda:173410=10
+nutella|Bread with chocolate spread|Nutellabrot, Nutella Brot|1 slice|833=45,703=20
+cheese|Bread with butter and cheese|Käsebrot|1 slice|829=45,usda:173410=10,555=25
+ham|Bread with butter and ham|Schinkenbrot|1 slice|829=45,usda:173410=10,691=20
+salami|Bread with butter and salami|Salamibrot|1 slice|829=45,usda:173410=10,1091=21
+cold-cuts|Bread with butter and cold cuts|Wurstbrot, Aufschnittbrot|1 slice|829=45,usda:173410=10,10353=30
+cream-cheese|Bread with cream cheese|Frischkäsebrot, Philadelphia Brot|1 slice|829=45,567=20
+salmon|Toast with butter and smoked salmon|Lachsbrötchen, Lachstoast|1 slice|826=25,usda:173410=5,193=40
+avocado|Avocado bread|Avocadobrot, Avocado Toast|1 slice|829=45,usda:171705=70
+egg|Bread with egg|Eierbrot, Brot mit Ei|1 slice|829=45,usda:171009=6,usda:173424=50
+peanut|Bread with peanut butter|Erdnussbutterbrot|1 slice|829=45,usda:172470=18
+toast-jam|Toast with butter and jam|Toast mit Konfitüre|1 slice|826=25,usda:173410=5,696=10
+zopf-jam|Zopf with butter and jam|Zopf mit Konfitüre|1 slice|820=40,usda:173410=10,696=20
+gipfeli-jam|Croissant with butter and jam|Gipfeli mit Konfitüre|1 croissant|10406=50,usda:173410=5,696=10
+# --- Sandwiches and take-away
+baguette-ham|Baguette with ham|Schinkensandwich, Schinken Baguette|1 sandwich|845=125,usda:173410=10,691=40|1557
+baguette-salami|Baguette with salami|Salamisandwich, Salami Baguette|1 sandwich|845=125,usda:173410=10,1091=35|1555
+baguette-cheese|Baguette with cheese|Käsesandwich, Käse Baguette|1 sandwich|845=125,usda:173410=10,555=50|1559
+baguette-mozzarella|Baguette with tomato and mozzarella|Tomaten Mozzarella Sandwich, Caprese|1 sandwich|845=125,usda:170845=60,usda:170457=30,13459=17|1561
+baguette-raw-ham|Baguette with raw ham|Rohschinkensandwich|1 sandwich|845=125,usda:173410=10,693=36|1549
+baguette-dried-meat|Baguette with dried meat|Bündnerfleischsandwich, Trockenfleisch|1 sandwich|845=125,usda:173410=10,709=40|1553
+baguette-cold-cuts|Baguette with cold cuts|Aufschnittsandwich|1 sandwich|845=125,usda:173410=10,10353=60|1551
+baguette-brie|Baguette with brie|Briesandwich|1 sandwich|845=125,usda:173410=10,613=50|1521
+baguette-tuna|Baguette with tuna|Thonsandwich, Thunfischsandwich|1 sandwich|845=125,usda:173709=55,usda:171009=15
+baguette-egg|Baguette with egg|Eiersandwich|1 sandwich|845=125,usda:173424=50,usda:171009=15
+roll-meat-loaf|Roll with meat loaf|Fleischkäse im Brot, Fleischkäsebrötli|1 roll|842=100,1084=120,13464=6|1505,1506
+dark-ham|Dark bread sandwich with ham|Schinkensandwich Ruchbrot|1 sandwich|829=90,usda:173410=10,691=40|1558,1550,1552,1554
+dark-cheese|Dark bread sandwich with cheese|Käsesandwich Ruchbrot|1 sandwich|829=90,usda:173410=10,555=50|1560,1520,1562
+dark-salami|Dark bread sandwich with salami|Salamisandwich Ruchbrot|1 sandwich|829=90,usda:173410=10,1091=35|1556
+kebab|Kebab in bread|Kebab, Döner, Dürüm|1 kebab|833=130,13317=120,usda:169248=50,usda:170457=30,1683=17|1572

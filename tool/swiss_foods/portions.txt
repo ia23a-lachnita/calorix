@@ -61,6 +61,7 @@ usda:172454|Hummus|Hummus|*1 tablespoon=20,3 tablespoons=60,1 bowl=100|topping|1
 193|Smoked salmon|Rauchlachs, Räucherlachs|1 slice=20,*2 slices=40,1 pack=100|topping
 usda:173424|Egg, boiled|Ei, gekochtes Ei|1/2 egg=25,*1 egg=50,2 eggs=100|topping|1070
 usda:170457|Tomato|Tomate|2 slices=30,*1 tomato=100,5 cherry tomatoes=75|topping|348
+usda:169248|Lettuce|Eisbergsalat, Salat|1 leaf=10,*1 handful=30|topping|459
 usda:168409|Cucumber|Gurke|5 slices=35,*10 slices=70,1/2 cucumber=175|topping|354
 491|Gherkin|Essiggurke, Cornichon|*1 piece=15,3 pieces=45|topping
 usda:171705|Avocado|Avocado|1/4 avocado=35,*1/2 avocado=70,1 avocado=140|topping|380
@@ -72,23 +73,12 @@ usda:171009|Mayonnaise|Mayonnaise, Mayo|1 teaspoon=6,*1 tablespoon=15,2 tablespo
 1684|Tartar sauce|Tartarsauce|*1 tablespoon=17,2 tablespoons=34|topping
 1683|Cocktail sauce|Cocktailsauce|*1 tablespoon=17,2 tablespoons=34|topping
 13459|Pesto|Pesto|1 teaspoon=6,*1 tablespoon=17,2 tablespoons=34|topping
+13317|Fried mince (like kebab meat)|Gehacktes, Hackfleisch, Kebabfleisch|1 small portion=60,*1 portion=120|topping
 # --- Sandwiches and take-away
-1557|Baguette with ham|Schinkensandwich, Schinkenbrot|1 small=130,*1 sandwich=200|
-1555|Baguette with salami|Salamisandwich|1 small=130,*1 sandwich=200|
-1559|Baguette with cheese|Käsesandwich, Käsebrot|1 small=130,*1 sandwich=200|
-1561|Baguette with mozzarella|Mozzarellasandwich, Tomate Mozzarella|1 small=130,*1 sandwich=200|
-1549|Baguette with raw ham|Rohschinkensandwich|1 small=130,*1 sandwich=200|
-1553|Baguette with dried meat|Bündnerfleischsandwich|1 small=130,*1 sandwich=200|
-1505|Baguette with meat loaf|Fleischkäsesandwich|1 small=130,*1 sandwich=200|
-1521|Baguette with soft cheese|Briesandwich|1 small=130,*1 sandwich=200|
-1558|Dark bread with ham|Schinkensandwich Ruchbrot|1/2 sandwich=75,*1 sandwich=150|
-1560|Dark bread with cheese|Käsesandwich Ruchbrot|1/2 sandwich=75,*1 sandwich=150|
-1556|Dark bread with salami|Salamisandwich Ruchbrot|1/2 sandwich=75,*1 sandwich=150|
 1686|Schnitzel sandwich, tartar sauce|Schnitzelbrot|1/2 sandwich=125,*1 sandwich=250|
 1685|Schnitzel sandwich, cocktail sauce|Schnitzelbrot|1/2 sandwich=125,*1 sandwich=250|
 14056|Croque monsieur|Croque Monsieur, Schinken-Käse-Toast|*1 piece=150,2 pieces=300|
 1601|Cheese toast (Käseschnitte)|Käseschnitte|*1 slice=150,2 slices=300|
-1572|Kebab in bread|Kebab, Döner, Dürüm|1/2 kebab=200,*1 kebab=400|
 14024|Cheeseburger|Cheeseburger|*1 burger=120,2 burgers=240|
 14025|Double hamburger|Hamburger, Doppelburger|*1 burger=170,1 large=220|
 13460|Chicken burger|Pouletburger, Chickenburger|*1 burger=180,1 large=230|
@@ -139,6 +129,10 @@ usda:171009|Mayonnaise|Mayonnaise, Mayo|1 teaspoon=6,*1 tablespoon=15,2 tablespo
 1599|Potato gratin|Kartoffelgratin|*1 side dish=200,1 plate=350|
 1675|Riz Casimir|Riz Casimir|*1 plate=400|
 1648|Chili con carne|Chili con Carne|1 bowl=250,*1 plate=350|
+1649|Cordon bleu, veal|Cordon bleu|*1 piece=200|
+14290|Cordon bleu, chicken|Cordon bleu Poulet|*1 piece=200|
+14052|Breaded schnitzel|Paniertes Schnitzel, Wienerschnitzel|1 small=100,*1 piece=150|
+1674|Chicken in curry sauce|Pouletgeschnetzeltes, Pouletcurry|*1 portion=250|
 1582|Meat loaf, home-made|Hackbraten|*1 slice=120,2 slices=240|
 1522|Pancake|Omelette, Pfannkuchen|*1 piece=100,2 pieces=200|
 1487|Crêpe|Crêpe|*1 piece=70,2 pieces=140|
@@ -266,7 +260,7 @@ usda:168555|Mashed potatoes|Kartoffelstock|*1 side dish=200,1 plate=300||863
 usda:171477|Chicken breast|Pouletbrust, Hähnchenbrust|1 small=100,*1 piece=150,1 large=200|
 usda:172388|Chicken thigh|Pouletschenkel|*1 piece=100,2 pieces=200|
 usda:175168|Salmon|Lachs|1 small=100,*1 fillet=150|
-usda:173709|Tuna, canned|Thon, Thunfisch|*1/2 can=55,1 can=110||417
+usda:173709|Tuna, canned|Thon, Thunfisch|*1/2 can=55,1 can=110|topping|417
 usda:171284|Yogurt, plain|Naturjoghurt, Joghurt nature|3 tablespoons=75,*1 pot=180||52
 usda:170158|Almonds|Mandeln|10 almonds=12,*1 handful=25||273
 usda:170187|Walnuts|Baumnüsse|3 walnuts=15,*1 handful=25||271

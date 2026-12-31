@@ -186,7 +186,11 @@ class FoodAmountResult {
     required this.mealName,
     required this.nutrients,
     required this.parts,
+    this.mix,
   });
+
+  /// The ready-made combination this still is, if it is one.
+  final AddFood? mix;
   final String mealName;
   final Tier1Nutrients nutrients;
   final List<AddFoodPart> parts;
@@ -231,6 +235,7 @@ class _ToppingRow {
 
 class _FoodAmountStepState extends State<FoodAmountStep> {
   late final AddFood _food;
+  AddFood? _mix;
   late final List<FoodAmountChoice> _choices;
   late final TextEditingController _grams;
   int? _selectedPortion;
@@ -243,7 +248,12 @@ class _FoodAmountStepState extends State<FoodAmountStep> {
   void initState() {
     super.initState();
     final record = widget.record;
-    _food = widget.food ?? AddFood.fromManualRecord(record!);
+    final picked = widget.food ?? AddFood.fromManualRecord(record!);
+    if (picked.mix.isNotEmpty) {
+      _startMix(picked);
+      return;
+    }
+    _food = picked;
     if (_hasPortions) {
       _selectedPortion = _food.firstPortion ?? 0;
       if (_selectedPortion! < 0 || _selectedPortion! >= _food.portions.length) {
@@ -261,6 +271,50 @@ class _FoodAmountStepState extends State<FoodAmountStep> {
       _grams = TextEditingController(
           text: _formatAmount(_initialOtherAmountGrams(_food)));
     }
+  }
+
+  /// Opens the bread with the usual toppings already on it.
+  void _startMix(AddFood picked) {
+    _mix = picked;
+    final bread = picked.mix.first;
+    _food = bread.food;
+    _choices = const [];
+    _grams = TextEditingController(text: _formatAmount(bread.grams));
+    final portions = _food.portions;
+    // The usual portion first, so 90 g of bread reads as two slices.
+    final order = [
+      if (_food.firstPortion != null) _food.firstPortion!,
+      for (var i = 0; i < portions.length; i++) i,
+    ];
+    for (final count in [1, 2, 3]) {
+      final index = order
+          .where((i) => portions[i].grams * count == bread.grams)
+          .firstOrNull;
+      if (index == null) continue;
+      _selectedPortion = index;
+      _count = count;
+      break;
+    }
+    for (final part in picked.mix.skip(1)) {
+      _toppings.add(_ToppingRow(
+        food: part.food,
+        portionLabel: part.food.portions
+            .where((portion) => portion.grams == part.grams)
+            .firstOrNull
+            ?.label,
+        grams: part.grams,
+      ));
+    }
+  }
+
+  /// The combination while it still has exactly its usual toppings.
+  AddFood? get _unchangedMix {
+    final mix = _mix;
+    if (mix == null || mix.mix.length != _toppings.length + 1) return null;
+    for (var i = 0; i < _toppings.length; i++) {
+      if (_toppings[i].food.id != mix.mix[i + 1].food.id) return null;
+    }
+    return mix;
   }
 
   @override
@@ -525,11 +579,13 @@ class _FoodAmountStepState extends State<FoodAmountStep> {
         ),
     ];
     final nutrients = sumAddFoodParts(parts);
-    final name = addFoodMealName(_food, [for (final row in _toppings) row.food]);
+    final mix = _unchangedMix;
+    final name = mix?.name ??
+        addFoodMealName(_food, [for (final row in _toppings) row.food]);
     if (widget.enabled) {
       if (widget.onSubmit != null) {
         widget.onSubmit!(FoodAmountResult(
-            mealName: name, nutrients: nutrients, parts: parts));
+            mealName: name, nutrients: nutrients, parts: parts, mix: mix));
       } else {
         widget.onAdd?.call(nutrients, grams);
       }
@@ -540,7 +596,7 @@ class _FoodAmountStepState extends State<FoodAmountStep> {
 
   Widget _toppingArea(ThemeData theme) {
     final foods = _toppingFoods;
-    if (!_food.isBread || foods.isEmpty && _toppings.isEmpty) {
+    if (!_food.isBread && _mix == null || foods.isEmpty && _toppings.isEmpty) {
       return const SizedBox.shrink();
     }
     return Column(
@@ -686,7 +742,8 @@ class _FoodAmountStepState extends State<FoodAmountStep> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final photo = _food.photo;
+    final shown = _unchangedMix ?? _food;
+    final photo = shown.photo;
     final grams = parseFoodAmount(_grams.text);
     final parts = <AddFoodPart>[
       if (grams != null)
@@ -697,7 +754,7 @@ class _FoodAmountStepState extends State<FoodAmountStep> {
     ];
     final nutrients = grams == null ? null : _total(parts);
 
-    Widget fallback() => AddFoodIcon(food: _food, size: 40);
+    Widget fallback() => AddFoodIcon(food: shown, size: 40);
     final chips = _hasPortions
         ? [
             for (var i = 0; i < _food.portions.length; i++)
@@ -744,14 +801,14 @@ class _FoodAmountStepState extends State<FoodAmountStep> {
         ),
         const SizedBox(height: 12),
         Text(
-          _food.name,
+          shown.name,
           key: const ValueKey('food-amount-title'),
           style: theme.textTheme.headlineSmall,
         ),
-        if (_food.germanName.isNotEmpty && _food.germanName != _food.name) ...[
+        if (shown.germanName.isNotEmpty && shown.germanName != shown.name) ...[
           const SizedBox(height: 2),
           Text(
-            _food.germanName,
+            shown.germanName,
             key: const ValueKey('food-amount-german-name'),
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
@@ -759,6 +816,12 @@ class _FoodAmountStepState extends State<FoodAmountStep> {
           ),
         ],
         const SizedBox(height: 12),
+        if (_mix != null) ...[
+          Text(_food.name,
+              key: const ValueKey('food-amount-bread'),
+              style: theme.textTheme.titleMedium),
+          const SizedBox(height: 8),
+        ],
         TextField(
           key: const ValueKey('food-amount-input'),
           controller: _grams,

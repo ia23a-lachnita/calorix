@@ -3307,7 +3307,11 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
     try {
       final before = _meal.served?.kcal;
       final first = result.parts.first;
-      final metadata = addFoodMetadata(first.food, first.grams);
+      final mix = result.mix;
+      final metadata = mix == null
+          ? addFoodMetadata(first.food, first.grams)
+          : addFoodMetadata(mix,
+              result.parts.fold<double>(0, (sum, part) => sum + part.grams));
       final saved = result.parts.length == 1
           ? _meal.edit(result.mealName, result.nutrients,
               at: widget.clock.now(),

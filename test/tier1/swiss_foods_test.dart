@@ -39,6 +39,7 @@ String _syntheticCatalog({
         },
       ],
       'portions': [],
+      'mixes': [],
     });
 
 void main() {
@@ -59,7 +60,7 @@ void main() {
     expect(catalog.sourceVersion, '7.1');
     expect(catalog.sourceUrl, 'https://naehrwertdaten.ch');
     expect(catalog.records, hasLength(1216));
-    expect(catalog.portionRows, hasLength(261));
+    expect(catalog.portionRows, hasLength(255));
     expect(
         catalog.sha256En,
         '323bae2eecd639d2c3b3bf3797d30b1426ccb0253fb62810f522778b38089196');
@@ -115,6 +116,7 @@ void main() {
 
   test('the empty search groups built-ins and portion foods in order', () {
     expect(foods.emptySearchGroups.map((group) => group.title).toList(), [
+      'Bread with toppings',
       'Bread',
       'Sandwiches and take-away',
       'Dishes',
@@ -143,8 +145,11 @@ void main() {
 
     expect(ids('ruchbrot').first, 'ch:829');
     expect(ids('dark bread').first, 'ch:829');
-    expect(ids('kebab').first, 'ch:1572');
-    expect(ids('döner').first, 'ch:1572');
+    expect(ids('kebab').first, 'mix:kebab');
+    expect(ids('döner').first, 'mix:kebab');
+    expect(ids('käsebrot').first, 'mix:cheese');
+    expect(ids('schinkensandwich').first, 'mix:baguette-ham');
+    expect(ids('nutella'), contains('mix:nutella'));
     expect(ids('nutella').first, 'ch:703');
     expect(ids('aelplermagronen').first, 'ch:1478');
     expect(ids('älplermagronen').first, 'ch:1478');
@@ -156,6 +161,26 @@ void main() {
     expect(ids('gruyère').first, 'ch:530');
     // Every word must match.
     expect(ids('ruchbrot nonexistentword'), isEmpty);
+  });
+
+  test('combinations add up their parts and replace salad-heavy entries', () {
+    expect(catalog.mixes, hasLength(31));
+    for (final mix in catalog.mixes) {
+      final food = foods.byId[mix.id]!;
+      final portion = food.defaultPortion!;
+      final kcal = food.mix
+          .fold<double>(0, (sum, part) => sum + part.nutrients.kcal);
+      expect(food.nutrientsForGrams(portion.grams).kcal, closeTo(kcal, 1e-6),
+          reason: mix.id);
+      expect(food.mix.first.food.isBread, isTrue, reason: mix.id);
+      for (final part in food.mix) {
+        expect(part.food.portions, isNotEmpty, reason: mix.id);
+      }
+    }
+    expect(addFoodSubtitle(foods.byId['mix:baguette-ham']!),
+        '1 sandwich · 432 kcal');
+    expect(foods.byId.containsKey('ch:1557'), isFalse);
+    expect(foods.byId.containsKey('ch:1572'), isFalse);
   });
 
   test('apfel returns the built-in apple with its picture first', () {
