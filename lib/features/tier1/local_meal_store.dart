@@ -145,7 +145,8 @@ class Tier1MealStore {
   /// True when a previous extra-photo pick was interrupted by an app kill.
   Future<bool> consumeExtraPhotoGalleryMarker() async {
     final marker = extraPhotoGalleryMarker;
-    if (!await marker.exists()) return false;
+    // Every start asks this, so the usual answer must not wait.
+    if (!marker.existsSync()) return false;
     await marker.delete();
     return true;
   }

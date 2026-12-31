@@ -195,8 +195,16 @@ Future<void> _takePhoto(WidgetTester tester) async {
   expect(find.byKey(const ValueKey('capture-button')), findsOneWidget);
   await tester.tap(find.byKey(const ValueKey('capture-button')));
   await tester.pump();
-  await _until(tester,
-      () => find.byTooltip('Remove photo').evaluate().isNotEmpty);
+  // Sending waits until the temporary capture is cleaned up.
+  await _until(
+      tester,
+      () =>
+          find.byTooltip('Remove photo').evaluate().isNotEmpty &&
+          tester
+                  .widget<FilledButton>(
+                      find.widgetWithText(FilledButton, 'Send correction'))
+                  .onPressed !=
+              null);
 }
 
 Future<void> _send(WidgetTester tester) async {
