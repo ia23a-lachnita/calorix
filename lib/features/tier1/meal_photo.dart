@@ -2,15 +2,14 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'food_photos.dart';
 import 'local_meal.dart';
-import 'manual_nutrient_catalog.dart';
+import 'swiss_foods.dart';
 
 const _unavailable = 'Saved photo is unavailable';
 
 /// The built-in food's photo for a manual meal that has no photo of its own.
 FoodPhoto? mealFoodPhoto(Tier1Meal meal) {
   if (meal.photoPath != null) return null;
-  final food = savedManualFood(meal.metadata);
-  return food == null ? null : foodPhotoFor(food);
+  return savedFoodPhoto(meal.metadata);
 }
 
 /// A meal row's leading square: its photo, or an icon tile of the same size so

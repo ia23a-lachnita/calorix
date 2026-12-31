@@ -1,0 +1,274 @@
+# Typical portions and short names for common foods. Weights are our own rough household values, not part of the database.
+# id | English | German | portions label=grams, * marks the first choice | role (bread, topping) | hides: database ids that are the same food as a built-in one
+# --- Bread
+829|Dark bread (Ruchbrot)|Ruchbrot|1 thin slice=30,*1 slice=45,1 thick slice=65|bread
+833|Half-white bread|Halbweissbrot|1 thin slice=30,*1 slice=45,1 thick slice=65|bread
+1268|Farmhouse bread|Bauernbrot|1 thin slice=30,*1 slice=45,1 thick slice=65|bread
+830|Rye sourdough bread|Roggenbrot|1 thin slice=30,*1 slice=45,1 thick slice=65|bread
+824|Valais rye bread|Walliser Roggenbrot|1 thin slice=20,*1 slice=35|bread
+831|Walnut bread|Baumnussbrot|*1 slice=40,1 thick slice=60|bread
+828|Ticino bread|Tessinerbrot|*1 piece=50,2 pieces=100|bread
+820|Butter plait (Zopf)|Butterzopf|1 thin slice=25,*1 slice=40,1 thick slice=60|bread
+845|Baguette|Baguette, Pariserbrot|1 slice=15,*1 piece=60,1/2 baguette=125|bread
+826|Toast, white|Toastbrot|*1 slice=25,2 slices=50|bread
+825|Toast, wholemeal|Vollkorntoast|*1 slice=25,2 slices=50|bread
+842|Bürli|Bürli|1/2 roll=50,*1 roll=100|bread
+844|Mütschli roll|Mütschli|*1 roll=60,2 rolls=120|bread
+1463|Semmeli roll|Semmeli|*1 roll=50,2 rolls=100|bread
+822|Butter roll (Weggli)|Weggli, Butterweggli|*1 roll=50,2 rolls=100|bread
+832|Pretzel roll|Laugenbrötli, Laugenbrot|*1 roll=70,1 large=100|bread
+10406|Croissant (Gipfeli)|Gipfeli, Croissant|1 small=30,*1 piece=50,1 large=70|bread
+835|Pretzel croissant|Laugengipfeli|*1 piece=60,1 large=80|bread
+834|Wholemeal croissant|Vollkorngipfeli|*1 piece=55,2 pieces=110|bread
+918|Crispbread|Knäckebrot|*1 slice=12,2 slices=24,3 slices=36|bread
+802|Rice cake|Reiswaffel|*1 piece=8,2 pieces=16,3 pieces=24|bread
+14298|Corn cake|Maiswaffel|*1 piece=8,2 pieces=16,3 pieces=24|bread
+930|Rusk|Zwieback|*1 piece=10,2 pieces=20,3 pieces=30|bread
+usda:172688|Whole-wheat bread|Vollkornbrot|1 thin slice=30,*1 slice=45,1 thick slice=65|bread|821
+usda:174924|White bread|Weissbrot|1 thin slice=30,*1 slice=45,1 thick slice=65|bread|823
+# --- Toppings and spreads
+usda:173410|Butter|Butter|thin layer=5,*1 layer=10,thick layer=15|topping|49
+208|Margarine|Margarine|thin layer=5,*1 layer=10,thick layer=15|topping
+567|Cream cheese|Frischkäse, Philadelphia|thin layer=10,*1 layer=20,thick layer=30|topping
+13926|Goat cream cheese|Ziegenfrischkäse|thin layer=10,*1 layer=20,thick layer=30|topping
+696|Jam|Konfitüre, Marmelade|1 teaspoon=10,*1 tablespoon=20|topping
+472|Honey|Honig|1 teaspoon=8,*1 tablespoon=20|topping
+703|Chocolate hazelnut spread|Nutella, Schokoaufstrich|1 teaspoon=8,*1 tablespoon=20|topping
+usda:172470|Peanut butter|Erdnussbutter|1 teaspoon=8,*1 tablespoon=18|topping|751
+usda:172454|Hummus|Hummus|*1 tablespoon=20,3 tablespoons=60,1 bowl=100|topping|14055
+14292|Guacamole|Guacamole|*1 tablespoon=20,3 tablespoons=60,1 bowl=100|topping
+691|Ham|Schinken, Hinterschinken|*1 slice=20,2 slices=40,3 slices=60|topping
+693|Raw ham|Rohschinken|*1 slice=12,2 slices=24,3 slices=36|topping
+1091|Salami|Salami|1 slice=7,*3 slices=21,5 slices=35|topping
+10353|Cold cuts|Aufschnitt|1 slice=15,*2 slices=30,4 slices=60|topping
+1083|Lyoner sausage|Lyoner|1 slice=15,*2 slices=30,4 slices=60|topping
+819|Mortadella|Mortadella|1 slice=15,*2 slices=30,4 slices=60|topping
+709|Dried meat (Bündnerfleisch)|Trockenfleisch, Bündnerfleisch|1 slice=5,*4 slices=20,8 slices=40|topping
+717|Mostbröckli|Mostbröckli|1 slice=5,*4 slices=20,8 slices=40|topping
+705|Bresaola|Bresaola|1 slice=8,*3 slices=24,5 slices=40|topping
+715|Coppa|Coppa|1 slice=8,*3 slices=24,5 slices=40|topping
+14291|Turkey ham|Trutenschinken, Trutenbrust|*1 slice=15,2 slices=30,4 slices=60|topping
+776|Liver sausage|Leberwurst|thin layer=15,*1 layer=30|topping
+530|Gruyère|Greyerzer, Gruyère|*1 slice=25,2 slices=50,1 piece=40|topping
+555|Emmental|Emmentaler|*1 slice=25,2 slices=50,1 piece=40|topping
+553|Appenzeller|Appenzeller|*1 slice=25,2 slices=50,1 piece=40|topping
+556|Tilsit cheese|Tilsiter|*1 slice=25,2 slices=50,1 piece=40|topping
+559|Processed cheese slice|Schmelzkäse, Toastkäse|*1 slice=20,2 slices=40|topping
+613|Brie|Brie|1 slice=15,*2 slices=30,1 piece=50|topping
+614|Camembert|Camembert|1 slice=15,*2 slices=30,1 piece=50|topping
+615|Tomme|Tomme|1/2 tomme=50,*1 tomme=100|topping
+495|Tête de Moine|Tête de Moine|1 rosette=6,*3 rosettes=18,6 rosettes=36|topping
+193|Smoked salmon|Rauchlachs, Räucherlachs|1 slice=20,*2 slices=40,1 pack=100|topping
+usda:173424|Egg, boiled|Ei, gekochtes Ei|1/2 egg=25,*1 egg=50,2 eggs=100|topping|1070
+usda:170457|Tomato|Tomate|2 slices=30,*1 tomato=100,5 cherry tomatoes=75|topping|348
+usda:168409|Cucumber|Gurke|5 slices=35,*10 slices=70,1/2 cucumber=175|topping|354
+491|Gherkin|Essiggurke, Cornichon|*1 piece=15,3 pieces=45|topping
+usda:171705|Avocado|Avocado|1/4 avocado=35,*1/2 avocado=70,1 avocado=140|topping|380
+usda:170845|Mozzarella|Mozzarella|1 slice=20,*3 slices=60,1 ball=125|topping|82
+usda:173414|Cheddar|Cheddar|*1 slice=20,2 slices=40|topping
+usda:171009|Mayonnaise|Mayonnaise, Mayo|1 teaspoon=6,*1 tablespoon=15,2 tablespoons=30|topping|771
+635|Ketchup|Ketchup|1 teaspoon=6,*1 tablespoon=17,2 tablespoons=34|topping
+13464|Mustard|Senf|*1 teaspoon=6,1 tablespoon=17|topping
+1684|Tartar sauce|Tartarsauce|*1 tablespoon=17,2 tablespoons=34|topping
+1683|Cocktail sauce|Cocktailsauce|*1 tablespoon=17,2 tablespoons=34|topping
+13459|Pesto|Pesto|1 teaspoon=6,*1 tablespoon=17,2 tablespoons=34|topping
+# --- Sandwiches and take-away
+1557|Baguette with ham|Schinkensandwich, Schinkenbrot|1 small=130,*1 sandwich=200|
+1555|Baguette with salami|Salamisandwich|1 small=130,*1 sandwich=200|
+1559|Baguette with cheese|Käsesandwich, Käsebrot|1 small=130,*1 sandwich=200|
+1561|Baguette with mozzarella|Mozzarellasandwich, Tomate Mozzarella|1 small=130,*1 sandwich=200|
+1549|Baguette with raw ham|Rohschinkensandwich|1 small=130,*1 sandwich=200|
+1553|Baguette with dried meat|Bündnerfleischsandwich|1 small=130,*1 sandwich=200|
+1505|Baguette with meat loaf|Fleischkäsesandwich|1 small=130,*1 sandwich=200|
+1521|Baguette with soft cheese|Briesandwich|1 small=130,*1 sandwich=200|
+1558|Dark bread with ham|Schinkensandwich Ruchbrot|1/2 sandwich=75,*1 sandwich=150|
+1560|Dark bread with cheese|Käsesandwich Ruchbrot|1/2 sandwich=75,*1 sandwich=150|
+1556|Dark bread with salami|Salamisandwich Ruchbrot|1/2 sandwich=75,*1 sandwich=150|
+1686|Schnitzel sandwich, tartar sauce|Schnitzelbrot|1/2 sandwich=125,*1 sandwich=250|
+1685|Schnitzel sandwich, cocktail sauce|Schnitzelbrot|1/2 sandwich=125,*1 sandwich=250|
+14056|Croque monsieur|Croque Monsieur, Schinken-Käse-Toast|*1 piece=150,2 pieces=300|
+1601|Cheese toast (Käseschnitte)|Käseschnitte|*1 slice=150,2 slices=300|
+1572|Kebab in bread|Kebab, Döner, Dürüm|1/2 kebab=200,*1 kebab=400|
+14024|Cheeseburger|Cheeseburger|*1 burger=120,2 burgers=240|
+14025|Double hamburger|Hamburger, Doppelburger|*1 burger=170,1 large=220|
+13460|Chicken burger|Pouletburger, Chickenburger|*1 burger=180,1 large=230|
+13461|Fish burger|Fischburger|*1 burger=140|
+1590|Hot dog|Hotdog|*1 piece=150,2 pieces=300|
+14221|Sausage in pastry|Wienerli im Teig|*1 piece=100,1 small=50|
+10449|Fries|Pommes Frites, Pommes|1 small=80,*1 portion=120,1 large=180|
+10450|Oven fries|Ofenfrites, Pommes aus dem Ofen|1 small=100,*1 portion=150,1 large=200|
+14066|Falafel|Falafel|1 piece=20,*5 pieces=100|
+14061|Spring roll|Frühlingsrolle|1 mini=20,*1 roll=70,2 rolls=140|
+10562|Samosa|Samosa|*1 piece=60,2 pieces=120,3 pieces=180|
+1577|Fried noodles (bami goreng)|Bami Goreng, gebratene Nudeln|*1 plate=350,1 box=450|
+1579|Fried rice (nasi goreng)|Nasi Goreng, gebratener Reis|*1 plate=350,1 box=450|
+1169|Fish fingers|Fischstäbchen|1 piece=28,*5 pieces=140|
+1589|Wienerli sausage|Wienerli|1 piece=50,*1 pair=100|
+1081|Cervelat|Cervelat|1/2 sausage=50,*1 sausage=100|
+14183|Veal bratwurst|Kalbsbratwurst, Olma Bratwurst|*1 sausage=140,1 large=200|
+14089|Pork bratwurst|Schweinsbratwurst|*1 sausage=140|
+1084|Meat loaf (Fleischkäse)|Fleischkäse|1 thin slice=50,*1 slice=120|
+1090|Landjäger|Landjäger|1 piece=50,*1 pair=100|
+13446|Ham croissant|Schinkengipfeli|1 small=30,*1 piece=80|
+# --- Pizza and savoury tarts
+1535|Pizza margherita|Pizza Margherita|1 slice=60,1/2 pizza=200,*1 pizza=400|
+1538|Pizza with ham|Pizza Prosciutto|1 slice=60,1/2 pizza=220,*1 pizza=440|
+1537|Pizza ham and mushrooms|Pizza Prosciutto e Funghi|1 slice=65,1/2 pizza=230,*1 pizza=460|
+1534|Pizza Hawaii|Pizza Hawaii|1 slice=65,1/2 pizza=230,*1 pizza=460|
+1539|Pizza four cheeses|Pizza Quattro Formaggi|1 slice=60,1/2 pizza=210,*1 pizza=420|
+1532|Pizza with tuna|Pizza Tonno|1 slice=65,1/2 pizza=230,*1 pizza=460|
+1540|Pizza with vegetables|Pizza Verdura|1 slice=65,1/2 pizza=230,*1 pizza=460|
+1533|Calzone|Calzone|1/2 calzone=210,*1 calzone=420|
+1504|Tarte flambée|Flammkuchen|1/2 piece=150,*1 piece=300|
+1543|Cheese tart|Käsekuchen, Käsewähe, Chäschüechli|1 small=70,*1 slice=150|
+1541|Quiche Lorraine|Quiche|1 small=70,*1 slice=150|
+1566|Spinach tart|Spinatkuchen, Spinatwähe|*1 slice=150|
+1616|Onion tart|Zwiebelkuchen, Zwiebelwähe|*1 slice=150|
+# --- Dishes
+1478|Älplermagronen|Älplermagronen|1 small plate=250,*1 plate=350,1 large plate=450|
+797|Cheese fondue (without bread)|Fondue|1 small portion=150,*1 portion=200,1 large portion=250|
+532|Raclette cheese|Raclette, Raclettekäse|1 slice=35,*4 slices=140,6 slices=210|
+1664|Lasagne with meat|Lasagne|1 small piece=200,*1 plate=350|
+1666|Vegetable lasagne|Gemüselasagne|1 small piece=200,*1 plate=350|
+1644|Cannelloni with meat|Cannelloni|*1 plate=300|
+14255|Risotto with cheese|Risotto|1 side dish=150,*1 plate=300|
+14180|Spätzli|Spätzli, Knöpfli|*1 side dish=150,1 plate=300|
+14197|Potato gnocchi|Gnocchi|1 side dish=150,*1 plate=250|
+13498|Ravioli, spinach and ricotta|Ravioli, Tortellini|1 small plate=150,*1 plate=250|
+13462|Ravioli with meat|Ravioli, Tortellini|1 small plate=150,*1 plate=250|
+1599|Potato gratin|Kartoffelgratin|*1 side dish=200,1 plate=350|
+1675|Riz Casimir|Riz Casimir|*1 plate=400|
+1648|Chili con carne|Chili con Carne|1 bowl=250,*1 plate=350|
+1582|Meat loaf, home-made|Hackbraten|*1 slice=120,2 slices=240|
+1522|Pancake|Omelette, Pfannkuchen|*1 piece=100,2 pieces=200|
+1487|Crêpe|Crêpe|*1 piece=70,2 pieces=140|
+1494|Crêpe with chocolate spread|Crêpe Nutella|*1 piece=100|
+653|Bolognese sauce|Bolognese, Bolo|1 ladle=100,*1 portion=150|
+652|Hunter sauce|Jägersauce|*1 ladle=80|
+1568|Sausage salad|Wurstsalat|1 small=150,*1 plate=250|
+1569|Sausage and cheese salad|Wurst-Käse-Salat|1 small=150,*1 plate=250|
+1517|Potato salad, vinegar and oil|Kartoffelsalat|*1 side dish=150,1 plate=300|
+1516|Potato salad, mayonnaise|Kartoffelsalat|*1 side dish=150,1 plate=300|
+1598|Pasta salad|Teigwarensalat, Nudelsalat|1 side dish=150,*1 plate=300|
+1609|Tabbouleh|Taboulé|*1 side dish=150,1 plate=300|
+1613|Tuna salad|Thonsalat|*1 portion=150|
+669|Barley soup|Bündner Gerstensuppe|1 cup=200,*1 bowl=300|
+671|Minestrone|Minestrone|1 cup=200,*1 bowl=300|
+670|Tomato soup|Tomatensuppe|1 cup=200,*1 bowl=300|
+684|Goulash soup|Gulaschsuppe|1 cup=200,*1 bowl=300|
+1665|Ratatouille|Ratatouille|*1 side dish=150,1 plate=300|
+# --- Breakfast and dairy
+1198|Birchermüesli|Birchermüesli|1 small bowl=150,*1 bowl=250|
+943|Muesli, unsweetened|Müesli|3 tablespoons=30,*1 bowl=50,1 large bowl=80|
+14104|Crunchy muesli|Knuspermüesli, Granola|3 tablespoons=30,*1 bowl=50,1 large bowl=80|
+940|Cornflakes|Cornflakes|*1 bowl=30,1 large bowl=50|
+198|Oat flakes|Haferflocken|3 tablespoons=30,*1 bowl=50,1 large bowl=80|
+53|Strawberry yogurt|Erdbeerjoghurt, Fruchtjoghurt|*1 pot=180,1/2 pot=90|
+56|Vanilla yogurt|Vanillejoghurt|*1 pot=180,1/2 pot=90|
+57|Mocha yogurt|Mokkajoghurt|*1 pot=180,1/2 pot=90|
+54|Chocolate yogurt|Schokoladenjoghurt|*1 pot=180,1/2 pot=90|
+71|Low-fat quark|Magerquark|1 tablespoon=30,*1/2 pot=125,1 pot=250|
+505|Cottage cheese|Hüttenkäse|1 tablespoon=30,*1/2 pot=100,1 pot=200|
+69|Coffee cream|Kaffeerahm|*1 portion=12,2 portions=24|
+# --- Sweet
+913|Nut croissant|Nussgipfel|1 small=60,*1 piece=100|
+914|Nut croissant, yeast dough|Nussgipfel Hefeteig|1 small=60,*1 piece=100|
+14038|Chocolate bun|Schoggibrötli, Schoggiweggli, Pain au chocolat|*1 piece=70|
+851|Berliner|Berliner|*1 piece=70|
+14233|Donut|Donut|*1 piece=60|
+924|Vanilla slice|Crèmeschnitte|*1 piece=120|
+915|Nut swirl|Nussschnecke|*1 piece=100|
+14016|Waffle|Waffel|*1 piece=80|
+878|Madeleine|Madeleine|*1 piece=25,2 pieces=50|
+1480|Apple tart|Apfelwähe, Apfelkuchen|1 small slice=100,*1 slice=150|
+1482|Apricot tart|Aprikosenwähe|1 small slice=100,*1 slice=150|
+1531|Plum tart|Zwetschgenwähe|1 small slice=100,*1 slice=150|
+889|Chocolate cake|Schokoladenkuchen, Schoggikuchen, Muffin|1 small slice=50,*1 slice=80|
+898|Marble cake|Marmorkuchen|1 small slice=50,*1 slice=80|
+916|Carrot cake|Rüeblitorte, Rüeblikuchen|1 small slice=60,*1 slice=100|
+883|Black Forest cake|Schwarzwälder Torte|*1 slice=120|
+902|Engadine nut tart|Engadiner Nusstorte|1 small slice=40,*1 slice=70|
+14286|Linzer tart|Linzertorte|1 small slice=40,*1 slice=70|
+14023|Tiramisu|Tiramisu|1 small=80,*1 portion=130|
+14302|Chocolate mousse|Schokoladenmousse, Schoggimousse|1 scoop=40,*1 portion=100|
+810|Chocolate pudding|Schokoladenpudding|*1 portion=125|
+809|Vanilla pudding|Vanillepudding|*1 portion=125|
+14008|Chocolate cookie|Cookie, Guetzli|1 small=12,*1 large=50|
+14074|Butter biscuit|Petit Beurre, Guetzli|1 piece=8,*3 pieces=24|
+195|Milk chocolate|Milchschokolade, Schoggi|1 square=5,*1 row=20,1/2 bar=50,1 bar=100|
+196|Dark chocolate|Dunkle Schokolade|1 square=5,*1 row=20,1/2 bar=50,1 bar=100|
+642|Branchli chocolate stick|Branchli|*1 piece=27,2 pieces=54|
+951|Gummy sweets|Gummibärchen|*1 handful=30,1 pack=100|
+14206|Ice cream|Glace, Eis|*1 scoop=50,2 scoops=100,3 scoops=150|
+13959|Ice cream cone|Cornet|*1 piece=75|
+13960|Ice cream bar|Glacestängel, Magnum|*1 piece=80|
+892|Sorbet|Sorbet|*1 scoop=50,2 scoops=100|
+13448|Cereal bar, chocolate|Getreideriegel|*1 bar=25,2 bars=50|
+# --- Snacks
+12982|Crisps|Pommes Chips, Chips|*1 handful=30,1 bowl=50,1 bag=170|
+932|Tortilla chips|Mais-Chips, Nachos|*1 handful=30,1 bowl=50|
+424|Popcorn|Popcorn|1 bowl=25,*1 medium=60,1 large=100|
+14296|Pretzel sticks|Salzstängeli, Bretzeli|*1 handful=20,1 bowl=50|
+14092|Salted peanuts|Erdnüsse gesalzen, Nüssli|*1 handful=30,1 bowl=60|
+681|Peanut puffs|Erdnuss-Flips|*1 handful=20,1 bowl=40|
+492|Green olives|Oliven, grün|5 olives=20,*10 olives=40|
+493|Black olives|Oliven, schwarz|5 olives=20,*10 olives=40|
+# --- Fruit
+usda:171688|Apple|Apfel|1 small=100,*1 apple=150,1 large=200||378
+usda:173944|Banana|Banane|1 small=80,*1 banana=115,1 large=140||381
+usda:169097|Orange|Orange|*1 orange=150,1 large=200||405
+usda:167762|Strawberries|Erdbeeren|5 pieces=75,*1 bowl=150||385
+usda:171711|Blueberries|Heidelbeeren|*1 handful=60,1 bowl=125||389
+382|Pear|Birne|1 small=120,*1 pear=160|
+397|Mandarin|Mandarine, Clementine|*1 piece=60,2 pieces=120|
+395|Kiwi|Kiwi|*1 kiwi=75,2 kiwis=150|
+401|Peach|Pfirsich|*1 peach=130|
+404|Nectarine|Nektarine|*1 nectarine=130|
+379|Apricot|Aprikose|*1 apricot=40,3 apricots=120|
+478|Grapes|Trauben|*1 handful=80,1 bunch=200|
+394|Cherries|Kirschen|*1 handful=80,1 bowl=150|
+390|Raspberries|Himbeeren|*1 handful=60,1 bowl=125|
+396|Mango|Mango|*1/2 mango=125,1 mango=250|
+377|Pineapple|Ananas|1 slice=60,*1 bowl=150|
+402|Watermelon|Wassermelone|*1 slice=200,1 large slice=350|
+474|Plum|Pflaume|*1 plum=45,3 plums=135|
+# --- Drinks
+994|Black coffee|Kaffee schwarz|1 espresso=40,*1 cup=150|
+1188|Café crème|Kaffee Crème, Café Crème|*1 cup=130|
+1121|Cappuccino|Cappuccino|*1 cup=180,1 large=250|
+1184|Latte macchiato|Latte Macchiato|*1 glass=250,1 large=350|
+1186|Coffee with milk|Milchkaffee, Schale|*1 cup=200|
+803|Tea|Tee|*1 cup=200|
+14220|Cocoa drink with milk|Kakao, heisse Schokolade|*1 cup=200,1 glass=250|
+14050|Malt cocoa drink with milk|Ovomaltine, Ovo|*1 cup=200,1 glass=250|
+498|Cola|Cola, Coca-Cola|1 glass=200,*1 can=330,1 bottle=500|
+499|Cola, sugar-free|Cola Zero, Cola Light|1 glass=200,*1 can=330,1 bottle=500|
+804|Iced tea|Eistee|1 glass=200,*1 can=330,1 bottle=500|
+595|Lemonade|Limonade, Citro, Sprite|1 glass=200,*1 can=330,1 bottle=500|
+13465|Energy drink|Energy Drink, Red Bull|*1 can=250,1 large can=500|
+576|Orange juice|Orangensaft|*1 glass=200,1 large=300|
+568|Apple juice|Apfelsaft, Süssmost|*1 glass=200,1 large=300|
+1132|Syrup with water|Sirup|*1 glass=200,1 large=300|
+816|Beer|Bier, Stange|*1 small glass=300,1 can=500|
+13420|Beer, alcohol-free|Bier alkoholfrei|*1 bottle=330,1 can=500|
+1183|Shandy (Panaché)|Panaché, Radler|*1 small glass=300,1 can=500|
+509|Red wine|Rotwein|*1 glass=100,1 large=200|
+511|White wine|Weisswein|*1 glass=100,1 large=200|
+551|Sparkling wine|Prosecco, Champagner, Schaumwein|*1 glass=100|
+usda:171265|Whole milk|Vollmilch, Milch|1 splash=30,*1 glass=200,1 large=300||62
+14114|Oat drink|Haferdrink, Hafermilch|1 splash=30,*1 glass=200|
+# --- Built-in foods with portions
+usda:168878|White rice|Reis, weiss|1 side dish=150,*1 plate=200||1066
+usda:169704|Brown rice|Vollreis|1 side dish=150,*1 plate=200||1067
+usda:169737|Pasta|Teigwaren, Nudeln, Spaghetti|1 side dish=130,*1 plate=250,1 large plate=350||1063
+usda:170440|Potatoes, boiled|Kartoffeln, Gschwellti|1 potato=80,*3 potatoes=240|
+usda:168555|Mashed potatoes|Kartoffelstock|*1 side dish=200,1 plate=300||863
+usda:171477|Chicken breast|Pouletbrust, Hähnchenbrust|1 small=100,*1 piece=150,1 large=200|
+usda:172388|Chicken thigh|Pouletschenkel|*1 piece=100,2 pieces=200|
+usda:175168|Salmon|Lachs|1 small=100,*1 fillet=150|
+usda:173709|Tuna, canned|Thon, Thunfisch|*1/2 can=55,1 can=110||417
+usda:171284|Yogurt, plain|Naturjoghurt, Joghurt nature|3 tablespoons=75,*1 pot=180||52
+usda:170158|Almonds|Mandeln|10 almonds=12,*1 handful=25||273
+usda:170187|Walnuts|Baumnüsse|3 walnuts=15,*1 handful=25||271
+usda:170571|Cashews|Cashewnüsse|10 cashews=15,*1 handful=25||275
+usda:171413|Olive oil|Olivenöl|1 teaspoon=5,*1 tablespoon=12||591

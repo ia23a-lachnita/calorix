@@ -27,6 +27,7 @@ import 'local_meal.dart';
 import 'packaged_drink.dart';
 import 'analysis_failure.dart';
 import 'manual_nutrient_catalog.dart';
+import 'swiss_foods.dart';
 import 'portion_input_dialog.dart';
 import 'portion_sheet.dart';
 import 'motion.dart';
@@ -105,7 +106,8 @@ class Tier1App extends StatelessWidget {
       this.clock,
       this.workflow,
       this.elapsedMilliseconds,
-      this.holdCapture});
+      this.holdCapture,
+      this.swissFoodsBundle});
   final Tier1MealStore? store;
   final HoldCapture? holdCapture;
   final Tier1SendPhotosStore? sendPhotos;
@@ -120,6 +122,9 @@ class Tier1App extends StatelessWidget {
   final Future<void> Function()? initializeCloud;
   final WorkflowSink? workflow;
   final int Function()? elapsedMilliseconds;
+
+  /// Overrides the asset bundle for the Swiss food catalog (tests).
+  final AssetBundle? swissFoodsBundle;
   @override
   Widget build(BuildContext context) => PilotTheme(
       builder: (context, mode, setMode) => MaterialApp(
@@ -140,6 +145,7 @@ class Tier1App extends StatelessWidget {
               workflow: workflow,
               elapsedMilliseconds: elapsedMilliseconds,
               holdCapture: holdCapture,
+              swissFoodsBundle: swissFoodsBundle,
               correction: correction ?? (initializeCloud == null ? null : FirebaseTier1CorrectionService(initializeCloud!)),
               cloud: cloud ??
                   (initializeCloud == null
@@ -164,6 +170,7 @@ class _Tier1Home extends StatefulWidget {
       this.workflow,
       this.elapsedMilliseconds,
       this.holdCapture,
+      this.swissFoodsBundle,
       required this.clock});
   final Tier1MealStore? store;
   final HoldCapture? holdCapture;
@@ -178,6 +185,7 @@ class _Tier1Home extends StatefulWidget {
   final Tier1CorrectionService? correction;
   final WorkflowSink? workflow;
   final int Function()? elapsedMilliseconds;
+  final AssetBundle? swissFoodsBundle;
   @override
   State<_Tier1Home> createState() => _Tier1HomeState();
 }
@@ -228,7 +236,16 @@ class _Tier1HomeState extends State<_Tier1Home> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _holdSubscription = widget.holdCapture?.gestures.listen(_onHoldGesture);
+    // Parsing the Swiss catalog stays off the first frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_loadSwissFoods());
+    });
     unawaited(_initialize());
+  }
+
+  Future<void> _loadSwissFoods() async {
+    await loadSwissFoodCatalog(bundle: widget.swissFoodsBundle);
+    if (mounted) setState(() {});
   }
 
   void _selectTab(int index, {bool immediate = false}) {
@@ -1810,7 +1827,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
   bool _estimating = false;
   bool _drinkMode = false;
   bool _showManualPicker = true;
-  ManualFoodRecord? _amountFood;
+  AddFood? _amountFood;
   final _drinkVolume = TextEditingController();
   final _drinkKcal = TextEditingController();
   final _drinkProtein = TextEditingController();
@@ -1845,6 +1862,12 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
     _meter.setForeground(_foreground);
     _captureHeroActive = widget.captureFlight != null;
     _trace('editor_opened');
+    if (swissFoodCatalog == null) {
+      // Opened before the start-up load finished.
+      unawaited(loadSwissFoodCatalog().then((catalog) {
+        if (mounted && catalog != null) setState(() {});
+      }));
+    }
     _readPhotoBarcode();
     final alertId = _meal.attempt?.id ?? _meal.completedAttemptId;
     if (alertId != null) unawaited(widget.alerts?.clearAlert(alertId));
@@ -3261,7 +3284,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
     ];
   }
 
-  void _selectManualFood(ManualFoodRecord selected) {
+  void _selectManualFood(AddFood selected) {
     FocusScope.of(context).unfocus();
     _cancelProductSearchTimer();
     _productSearchEpoch++;
@@ -3275,8 +3298,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
     });
   }
 
-  Future<void> _saveManualFood(
-      ManualFoodRecord record, Tier1Nutrients nutrients, double grams) async {
+  Future<void> _saveManualFood(FoodAmountResult result) async {
     if (_busy) return;
     setState(() {
       _busy = true;
@@ -3284,11 +3306,24 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
     });
     try {
       final before = _meal.served?.kcal;
-      await _persist(_meal.edit(foodShortName(record), nutrients,
-          at: widget.clock.now(),
-          extraMetadata: {
-            manualFoodMetadataKey: manualFoodMetadata(record, grams),
-          }));
+      final first = result.parts.first;
+      final metadata = addFoodMetadata(first.food, first.grams);
+      final saved = result.parts.length == 1
+          ? _meal.edit(result.mealName, result.nutrients,
+              at: widget.clock.now(),
+              extraMetadata: {
+                manualFoodMetadataKey: metadata,
+              })
+          : _meal.withManualAnalysis(
+              name: result.mealName,
+              nutrients: result.nutrients,
+              analysis: buildAddFoodAnalysis(
+                  mealName: result.mealName, parts: result.parts),
+              metadata: {
+                manualFoodMetadataKey: metadata,
+              },
+              at: widget.clock.now());
+      await _persist(saved);
       _trace('manual_saved',
           {'beforeKcal': before, 'afterKcal': _meal.served?.kcal});
       if (mounted) Navigator.pop(context);
@@ -3354,7 +3389,15 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
   }
 
   Widget _manualFoodPicker() {
-    final records = searchManualFoods(_foodQuery);
+    final query = _foodQuery.trim();
+    final catalog = currentAddFoodCatalog();
+    final results = query.isEmpty
+        ? const <AddFood>[]
+        : currentAddFoodSearchIndex().search(query);
+    final groups = query.isEmpty ? catalog.emptySearchGroups : const <AddFoodGroup>[];
+    final count = query.isEmpty
+        ? groups.fold<int>(0, (total, group) => total + group.foods.length)
+        : results.length;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return SafeArea(
@@ -3405,28 +3448,29 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
               ),
             ),
           ),
-          if (records.isNotEmpty)
+          if (count > 0)
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
               child: Row(children: [
                 Expanded(
                   child: Text(
-                      _foodQuery.trim().isEmpty ? 'All foods' : 'Matching foods',
+                      query.isEmpty ? 'All foods' : 'Matching foods',
                       style: theme.textTheme.labelLarge),
                 ),
                 const SizedBox(width: 8),
-                Text('${records.length}', style: theme.textTheme.bodySmall),
+                Text('$count', style: theme.textTheme.bodySmall),
               ]),
             ),
           Expanded(
-            child: !_productsSearchable && records.isEmpty
+            child: !_productsSearchable && count == 0
                 ? const Center(child: Text('No matching foods'))
                 : FoodPictureGrid(
                     // Another text starts at its first match again.
                     key: ValueKey(_productQuery),
-                    records: records,
+                    addFoods: results,
+                    addFoodGroups: query.isEmpty ? groups : null,
+                    onAddFoodSelected: _selectManualFood,
                     enabled: !_busy,
-                    onSelected: _selectManualFood,
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -3437,7 +3481,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
           // While searching, the pictures need the room beside the keyboard.
           if (_productQuery.isEmpty ||
               MediaQuery.viewInsetsOf(context).bottom == 0 ||
-              (records.isEmpty && !_productsSearchable))
+              (count == 0 && !_productsSearchable))
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
               child: Column(
@@ -3870,11 +3914,11 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                           top: false,
                           bottom: false,
                           child: FoodAmountStep(
-                            record: _amountFood!,
+                            food: _amountFood!,
                             enabled: !_busy,
                             message: _message,
-                            onAdd: (nutrients, grams) =>
-                                _saveManualFood(_amountFood!, nutrients, grams),
+                            toppings: currentAddFoodCatalog().toppings,
+                            onSubmit: _saveManualFood,
                           ),
                         )
                       : SafeArea(
@@ -4352,6 +4396,7 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                                                               ? 'Your choice from the food database'
                                                               : switch (source['kind']) {
                                                                   'database_match' => 'From the food database',
+                                                                  'swiss_fcdb' => 'From the Swiss food database',
                                                                   'correction' => 'From your correction',
                                                                   'saved_entry' => 'From your entry',
                                                                   _ => 'Estimated from the photo',
@@ -4393,6 +4438,8 @@ class _MealEditorState extends State<_MealEditor> with WidgetsBindingObserver {
                                               'Original assumptions: ${(c['assumptions'] as List).join('; ')}',
                                             ),
                                           SelectableText(record.sourceUrl),
+                                          if (source['kind'] == 'swiss_fcdb' && source['sourceUrl'] is String)
+                                            SelectableText(source['sourceUrl'] as String),
                                         ] else if ((c['assumptions'] as List? ??
                                                 [])
                                             .isNotEmpty)

@@ -856,6 +856,42 @@ class Tier1Meal {
                 {'name': name.trim(), 'served': nutrients.toJson()}));
   }
 
+  /// Saves a hand-picked food whose parts are already listed as analysis
+  /// components, such as a slice of bread with toppings.
+  Tier1Meal withManualAnalysis({
+    required String name,
+    required Tier1Nutrients nutrients,
+    required Map<String, dynamic> analysis,
+    required Map<String, dynamic> metadata,
+    DateTime? at,
+  }) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty || trimmed.length > 160) {
+      throw ArgumentError('Invalid meal name');
+    }
+    final nextMetadata = Map<String, dynamic>.from(this.metadata)
+      ..remove('packagedDrink')
+      ..remove('barcodeLabel')
+      ..addAll(metadata);
+    if (!_sameNutrients(served, nutrients)) {
+      nextMetadata.remove('weighedComponents');
+    }
+    return _copy(
+        name: trimmed,
+        served: nutrients,
+        analysis: analysis,
+        metadata: nextMetadata,
+        source: 'manual_correction',
+        resetConsumption: !_sameNutrients(served, nutrients),
+        analysisPending: false,
+        portionOverrides: const {},
+        portionInputs: const {},
+        adjustmentHistory: served == null && this.analysis == null
+            ? adjustmentHistory
+            : _record('manual_totals', at,
+                {'name': trimmed, 'served': nutrients.toJson()}));
+  }
+
   Tier1Meal answerPreparation(String answer, {DateTime? at}) {
     if (!hasPendingPreparationQuestion) {
       throw StateError('No active preparation question');

@@ -8,7 +8,10 @@ import '../../core/time/clock.dart';
 import 'estimate_alerts.dart';
 import 'local_meal.dart';
 import 'meal_sharing.dart';
+import 'food_photos.dart';
 import 'manual_nutrient_catalog.dart';
+import 'swiss_foods.dart';
+import 'swiss_food_photos.dart';
 import 'hold_capture.dart';
 import 'targets.dart';
 
@@ -487,6 +490,38 @@ class FoodPhotoCreditsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    Widget photoCard(String name, FoodPhoto photo) => Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: _Card(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(photo.title),
+                Text(
+                  photo.creator,
+                  style: theme.textTheme.bodySmall,
+                ),
+                Text(
+                  '${photo.license}, cropped',
+                  style: theme.textTheme.bodySmall,
+                ),
+                SelectableText(
+                  photo.licenseUrl.isEmpty
+                      ? photo.page
+                      : '${photo.page}\n${photo.licenseUrl}',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+        );
     return Scaffold(
       appBar: AppBar(title: const Text('Food photo credits')),
       body: SafeArea(
@@ -495,45 +530,17 @@ class FoodPhotoCreditsScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              const Text(swissFoodCredits),
+              const SizedBox(height: 8),
               const Text(
                 'Food photos are from Wikimedia Commons. Each photo has been cropped.',
               ),
               const SizedBox(height: 12),
               for (final record in manualFoods)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: _Card(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          foodShortName(record),
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        if (foodPhotoFor(record) case final photo?) ...[
-                          const SizedBox(height: 6),
-                          Text(photo.title),
-                          Text(
-                            photo.creator,
-                            style: theme.textTheme.bodySmall,
-                          ),
-                          Text(
-                            '${photo.license}, cropped',
-                            style: theme.textTheme.bodySmall,
-                          ),
-                          SelectableText(
-                            photo.licenseUrl.isEmpty
-                                ? photo.page
-                                : '${photo.page}\n${photo.licenseUrl}',
-                            style: theme.textTheme.bodySmall,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
+                if (foodPhotoFor(record) case final photo?)
+                  photoCard(foodShortName(record), photo),
+              for (final entry in swissFoodPhotos.entries)
+                photoCard(entry.value.name, entry.value),
             ],
           ),
         ),
