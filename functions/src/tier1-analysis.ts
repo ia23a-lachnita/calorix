@@ -9,7 +9,7 @@ export const TIER1_CHALLENGER_MODEL = 'gemini-4-argon';
 const nonnegative = z.number().finite().min(0).max(10000);
 const nutrientsSchema = z.object({kcal:nonnegative,proteinG:nonnegative.max(100),carbsG:nonnegative.max(100),fatG:nonnegative.max(100)}).strict();
 /** Units a person counts, for example 20 slices in massG. A bad count never fails the estimate. */
-const pieceSchema = z.object({one:z.string().trim().min(1).max(40),many:z.string().trim().min(1).max(40),count:z.number().int().min(1).max(500)}).strict().nullable().catch(null);
+export const pieceSchema = z.object({one:z.string().trim().min(1).max(40),many:z.string().trim().min(1).max(40),count:z.number().int().min(1).max(500)}).strict().nullable().catch(null);
 const componentSchema = z.object({name:z.string().min(1).max(160),massG:z.number().finite().positive().max(100000),catalogId:z.string().max(80).nullable(),preparation:z.string().min(1).max(200),assumptions:z.array(z.string().max(300)).max(8),estimatedPer100:nutrientsSchema.nullable(),piece:pieceSchema}).strict();
 const inventorySchema = z.object({schemaVersion:z.literal(1),mealName:z.string().min(1).max(160),components:z.array(componentSchema).min(1).max(20),ambiguities:z.array(z.string().max(300)).max(10),askAddedFat:z.boolean()}).strict();
 export type Inventory = z.infer<typeof inventorySchema>;

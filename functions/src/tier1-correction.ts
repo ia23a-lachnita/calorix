@@ -4,6 +4,10 @@ import { HttpsError } from "firebase-functions/v2/https";
 import * as logger from "firebase-functions/logger";
 import { z } from "zod";
 import { TIER1_MODEL } from "./tier1-analysis";
+import type {
+  PhotoCorrectionRequest,
+  PhotoCorrectionResult,
+} from "./tier1-photo-correction";
 
 const grams = z.number().finite().min(0).max(100000);
 const component = z
@@ -44,6 +48,42 @@ type LimiterOptions = {
   windowMs?: number;
   maxUsers?: number;
 };
+export const CORRECTION_MESSAGES = {
+  auth: "Sign in for optional cloud correction.",
+  consent: "Confirm cloud correction first.",
+  invalidRequest: "Invalid correction request.",
+  rateLimited: "Too many correction requests. Try again later.",
+  unavailable: "Correction unavailable. Edit the meal manually or try again.",
+} as const;
+
+export type CorrectionRejection = (
+  stage: string,
+  category: string,
+  code: HttpsError["code"],
+  message: string,
+) => never;
+
+export function createCorrectionReject(
+  started: number = Date.now(),
+): CorrectionRejection {
+  return (stage, category, code, message) => {
+    const reference = randomUUID();
+    const fields = {
+      stage,
+      failureCategory: category,
+      reference,
+      elapsedMs: Math.max(0, Date.now() - started),
+    };
+    if (code === "unavailable")
+      logger.error("tier1_correction_failed", fields);
+    else logger.info("tier1_correction_failed", fields);
+    throw new HttpsError(code, message, {
+      failureCategory: category,
+      reference,
+    });
+  };
+}
+
 /** A bounded per-instance safeguard, not a durable or global quota. */
 export function createCorrectionLimiter(
   options: LimiterOptions = {},
@@ -135,40 +175,31 @@ export async function inferCorrection(
 export function createTier1CorrectionHandler(
   infer: (data: CorrectionRequest) => Promise<unknown> = inferCorrection,
   limit: (uid: string) => boolean = createCorrectionLimiter(),
+  inferPhoto?: (data: PhotoCorrectionRequest) => Promise<unknown>,
 ) {
   return async (request: {
     auth?: { uid: string } | null;
     data: unknown;
-  }): Promise<CorrectionResult> => {
-    const started = Date.now();
-    function reject(
-      stage: string,
-      category: string,
-      code: HttpsError["code"],
-      message: string,
-    ): never {
-      const reference = randomUUID();
-      const fields = {
-        stage,
-        failureCategory: category,
-        reference,
-        elapsedMs: Math.max(0, Date.now() - started),
-      };
-      if (code === "unavailable")
-        logger.error("tier1_correction_failed", fields);
-      else logger.info("tier1_correction_failed", fields);
-      throw new HttpsError(code, message, {
-        failureCategory: category,
-        reference,
-      });
-    }
+  }): Promise<CorrectionResult | PhotoCorrectionResult> => {
+    const reject = createCorrectionReject(Date.now());
     if (!request.auth?.uid)
       return reject(
         "auth",
         "unauthenticated",
         "unauthenticated",
-        "Sign in for optional cloud correction.",
+        CORRECTION_MESSAGES.auth,
       );
+    if (
+      request.data &&
+      typeof request.data === "object" &&
+      (request.data as Record<string, unknown>).consent ===
+        "tier1-photo-correction-v1"
+    ) {
+      const { createTier1PhotoCorrectionHandler } = await import(
+        "./tier1-photo-correction"
+      );
+      return createTier1PhotoCorrectionHandler(inferPhoto, limit)(request);
+    }
     if (
       !request.data ||
       typeof request.data !== "object" ||
@@ -179,7 +210,7 @@ export function createTier1CorrectionHandler(
         "consent",
         "consent_required",
         "permission-denied",
-        "Confirm cloud correction first.",
+        CORRECTION_MESSAGES.consent,
       );
     const payload = request.data as Record<string, unknown>;
     if (
@@ -193,7 +224,7 @@ export function createTier1CorrectionHandler(
         "input",
         "invalid_request",
         "invalid-argument",
-        "Invalid correction request.",
+        CORRECTION_MESSAGES.invalidRequest,
       );
     }
     const parsed = requestSchema.safeParse(payload);
@@ -202,14 +233,14 @@ export function createTier1CorrectionHandler(
         "input",
         "invalid_request",
         "invalid-argument",
-        "Invalid correction request.",
+        CORRECTION_MESSAGES.invalidRequest,
       );
     if (!limit(request.auth.uid))
       return reject(
         "limit",
         "rate_limited",
         "resource-exhausted",
-        "Too many correction requests. Try again later.",
+        CORRECTION_MESSAGES.rateLimited,
       );
     let raw: unknown;
     try {
@@ -232,7 +263,7 @@ export function createTier1CorrectionHandler(
         "inference",
         category,
         "unavailable",
-        "Correction unavailable. Edit the meal manually or try again.",
+        CORRECTION_MESSAGES.unavailable,
       );
     }
     try {
@@ -262,7 +293,7 @@ export function createTier1CorrectionHandler(
         "inference",
         "invalid_output",
         "unavailable",
-        "Correction unavailable. Edit the meal manually or try again.",
+        CORRECTION_MESSAGES.unavailable,
       );
     }
   };
