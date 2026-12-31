@@ -236,7 +236,7 @@ void main() {
     expect(butter.defaultPortion?.grams, 10);
     final darkBread = foods.byId['ch:829']!;
     expect(darkBread.isBread, isTrue);
-    expect(darkBread.photo, isNull);
+    expect(darkBread.photo?.asset, 'assets/images/foods/ch_829.jpg');
     expect(addFoodSubtitle(darkBread), '1 slice · 105 kcal');
     expect(addFoodSubtitle(foods.byId['ch:14'] ?? darkBread),
         isNotEmpty);

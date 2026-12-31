@@ -7,6 +7,7 @@ import 'package:calorix/features/tier1/local_meal_store.dart';
 import 'package:calorix/features/tier1/manual_nutrient_catalog.dart';
 import 'package:calorix/features/tier1/meal_enrichment.dart';
 import 'package:calorix/features/tier1/meal_photo.dart';
+import 'package:calorix/features/tier1/swiss_food_photos.dart';
 import 'package:calorix/features/tier1/swiss_foods.dart';
 import 'package:calorix/features/tier1/tier1_app.dart';
 import 'package:flutter/material.dart';
@@ -363,6 +364,7 @@ void main() {
       'grams': 140.0,
       'catalog': 'swiss-fcdb-7.1-v1',
     });
+    expect(mealFoodPhoto(saved), same(swissFoodPhotos['mix:dark-ham']));
   });
 
   testWidgets('a changed sandwich is named after what is on it',
@@ -429,7 +431,7 @@ void main() {
     expect((saved.analysis!['components'] as List), hasLength(2));
   });
 
-  testWidgets('a Swiss single food is saved, reopened and falls back on its thumbnail',
+  testWidgets('a Swiss single food is saved, reopened and shows its picture',
       (tester) async {
     final store = _MemoryStore();
     await openAddFood(tester, store);
@@ -451,31 +453,26 @@ void main() {
     });
     // Older readers ignore the unknown Swiss id instead of crashing.
     expect(savedManualFood(saved.metadata), isNull);
-    expect(savedFoodPhoto(saved.metadata), isNull);
-    expect(mealFoodPhoto(saved), isNull);
+    final photo = swissFoodPhotos['ch:829']!;
+    expect(savedFoodPhoto(saved.metadata), same(photo));
+    expect(mealFoodPhoto(saved), same(photo));
     expect(savedFoodPhoto(const {'manualFood': {'id': 'ch:missing'}}), isNull);
     expect(knownMealGrams(saved), 45);
     expect(Tier1Meal.fromJson(saved.toJson()).metadata['manualFood'],
         saved.metadata['manualFood']);
 
-    // Today shows the name and the calm fallback icon.
+    // Today shows the name and the food picture.
     expect(find.text('Dark bread (Ruchbrot)'), findsWidgets);
     final todayThumb = tester.widget<MealThumb>(find.byType(MealThumb).first);
     expect(todayThumb.photoPath, isNull);
-    expect(todayThumb.foodPhoto, isNull);
-    expect(
-      find.descendant(
-          of: find.byType(MealThumb).first,
-          matching: find.byIcon(Icons.restaurant)),
-      findsOneWidget,
-    );
+    expect(todayThumb.foodPhoto, same(photo));
 
     await tester.tap(find.text('History'));
     await tester.pumpAndSettle();
     expect(find.text('Dark bread (Ruchbrot)'), findsWidgets);
     expect(
       tester.widget<MealThumb>(find.byType(MealThumb).first).foodPhoto,
-      isNull,
+      same(photo),
     );
 
     // A fresh app reading the saved record shows it again.
@@ -514,7 +511,7 @@ void main() {
     final reopened = (await Tier1MealStore(root).load()).single;
     expect(reopened.metadata['manualFood'], meal.metadata['manualFood']);
     expect(knownMealGrams(reopened), 45);
-    expect(mealFoodPhoto(reopened), isNull);
+    expect(mealFoodPhoto(reopened), same(swissFoodPhotos['ch:829']));
     expect(savedManualFood(reopened.metadata), isNull);
     expect(reopened.served!.kcal, closeTo(105.3, 1e-6));
   });
